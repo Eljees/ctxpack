@@ -1,0 +1,100 @@
+"""Unit tests for ctxpack."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ctxpack import PackOptions, pack_directory
+from ctxpack.cli import main
+
+
+class CtxpackTests(unittest.TestCase):
+    """Test suite for directory packing, filtering, formatting, and CLI."""
+
+    def test_respects_gitignore_and_negation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitignore").write_text("*.log\n!keep.log\nsecret/\n", encoding="utf-8")
+            (root / "app.py").write_text("print('hello')\n", encoding="utf-8")
+            (root / "debug.log").write_text("noise\n", encoding="utf-8")
+            (root / "keep.log").write_text("important\n", encoding="utf-8")
+            (root / "secret").mkdir()
+            (root / "secret" / "keys.txt").write_text("top-secret\n", encoding="utf-8")
+
+            result = pack_directory(root)
+            paths = [f.path for f in result.files]
+            self.assertEqual(paths, [".gitignore", "app.py", "keep.log"])
+
+    def test_skips_binary_and_large_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ok.txt").write_text("hello world\n", encoding="utf-8")
+            (root / "image.bin").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00")
+            (root / "huge.txt").write_text("x" * 200, encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(max_file_bytes=50))
+            self.assertEqual([f.path for f in result.files], ["ok.txt"])
+            self.assertEqual(result.skipped_binary, 1)
+            self.assertEqual(result.skipped_too_large, 1)
+
+    def test_include_exclude_and_token_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_text("a" * 40, encoding="utf-8")  # ~10 tokens
+            (root / "b.py").write_text("b" * 40, encoding="utf-8")  # ~10 tokens
+            (root / "c.md").write_text("c" * 40, encoding="utf-8")
+
+            result = pack_directory(
+                root,
+                PackOptions(include=("*.py",), max_tokens=15),
+            )
+            self.assertEqual([f.path for f in result.files], ["a.py"])
+            self.assertEqual(result.skipped_budget, 1)
+
+    def test_formats_markdown_xml_and_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src" / "main.py").write_text("def hi():\n    return 1\n", encoding="utf-8")
+
+            result = pack_directory(root)
+
+            md = result.format("markdown", line_numbers=True)
+            self.assertIn("### `src/main.py`", md)
+            self.assertIn("1 | def hi():", md)
+            self.assertIn("```python", md)
+
+            xml = result.format("xml", line_numbers=False)
+            self.assertIn('<file path="src/main.py" language="python"', xml)
+            self.assertIn("return 1", xml)
+
+            parsed = json.loads(result.format("json"))
+            self.assertEqual(parsed["summary"]["files"], 1)
+            self.assertEqual(parsed["files"][0]["path"], "src/main.py")
+
+    def test_cli_writes_output_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "hello.py").write_text("x = 42\n", encoding="utf-8")
+            out_file = root / "bundle.md"
+
+            with patch("sys.stderr"):
+                code = main([str(root), "-o", str(out_file), "--stats"])
+
+            self.assertEqual(code, 0)
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("hello.py", content)
+            self.assertIn("x = 42", content)
+
+    def test_cli_nonexistent_directory_returns_2(self) -> None:
+        with patch("sys.stderr"):
+            code = main(["/definitely/does/not/exist/ctxpack-test"])
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
