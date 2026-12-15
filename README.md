@@ -14,6 +14,12 @@ Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**,
 ## Installation
 
 ```bash
+pip install git+https://github.com/syedaamish11/ctxpack.git
+```
+
+Or install from a local clone:
+
+```bash
 pip install .
 ```
 
@@ -35,6 +41,12 @@ Pack only Python files into `context.md` with line numbers and a 30,000-token bu
 
 ```bash
 ctxpack . -i "*.py" --line-numbers --max-tokens 30000 -o context.md
+```
+
+Copy the packed output directly to your clipboard and inspect the top 5 largest files by tokens:
+
+```bash
+ctxpack . --copy --top 5
 ```
 
 Export structured JSON or XML:

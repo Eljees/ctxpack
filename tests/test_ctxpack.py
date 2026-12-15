@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import unittest
@@ -94,6 +95,38 @@ class CtxpackTests(unittest.TestCase):
         with patch("sys.stderr"):
             code = main(["/definitely/does/not/exist/ctxpack-test"])
         self.assertEqual(code, 2)
+
+    def test_cli_top_prints_largest_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "small.py").write_text("a = 1\n", encoding="utf-8")
+            (root / "large.py").write_text("x = 1\n" * 50, encoding="utf-8")
+            out_file = root / "bundle.md"
+            err = io.StringIO()
+
+            with patch("sys.stderr", err):
+                code = main([str(root), "-o", str(out_file), "--top", "1"])
+
+            self.assertEqual(code, 0)
+            stderr_text = err.getvalue()
+            self.assertIn("top 1 files by tokens", stderr_text)
+            self.assertIn("large.py", stderr_text)
+
+    def test_cli_copy_invokes_clipboard_helper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "hello.py").write_text("x = 1\n", encoding="utf-8")
+            out_file = root / "bundle.md"
+            err = io.StringIO()
+
+            with patch("ctxpack.cli._copy_to_clipboard", return_value=True) as mock_copy, patch(
+                "sys.stderr", err
+            ):
+                code = main([str(root), "-o", str(out_file), "--copy"])
+
+            self.assertEqual(code, 0)
+            mock_copy.assert_called_once()
+            self.assertIn("copied output to clipboard", err.getvalue())
 
 
 if __name__ == "__main__":

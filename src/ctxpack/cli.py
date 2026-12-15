@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -81,11 +83,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print packing summary statistics to stderr.",
     )
     parser.add_argument(
+        "--top",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Print the top N largest files by estimated tokens to stderr.",
+    )
+    parser.add_argument(
+        "-c",
+        "--copy",
+        action="store_true",
+        help="Copy the packed output to the system clipboard.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
     )
     return parser
+
+
+def _copy_to_clipboard(text: str) -> bool:
+    """Copy text to the system clipboard using platform utilities."""
+    if sys.platform == "win32":
+        candidates = [["clip"]]
+    elif sys.platform == "darwin":
+        candidates = [["pbcopy"]]
+    else:
+        candidates = [
+            ["wl-copy"],
+            ["xclip", "-selection", "clipboard"],
+            ["xsel", "--clipboard", "--input"],
+        ]
+
+    for cmd in candidates:
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.run(cmd, input=text.encode("utf-8"), check=True)
+                return True
+            except subprocess.SubprocessError:
+                return False
+    return False
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -97,6 +135,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--max-tokens must be non-negative")
     if args.max_file_bytes < 0:
         parser.error("--max-file-bytes must be non-negative")
+    if args.top < 0:
+        parser.error("--top must be non-negative")
 
     options = PackOptions(
         output_format=args.format,
@@ -125,6 +165,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         out_path = Path(args.output)
         out_path.write_text(rendered, encoding="utf-8")
 
+    if args.copy:
+        if _copy_to_clipboard(rendered):
+            print("ctxpack: copied output to clipboard", file=sys.stderr)
+        else:
+            print("ctxpack: warning: no clipboard utility found", file=sys.stderr)
+
     if args.stats or args.output != "-":
         print(
             f"ctxpack: {len(result.files)} files, ~{result.total_tokens} tokens "
@@ -133,6 +179,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{result.skipped_budget} over budget)",
             file=sys.stderr,
         )
+
+    if args.top > 0 and result.files:
+        top_files = sorted(result.files, key=lambda f: f.estimated_tokens, reverse=True)[: args.top]
+        print(f"ctxpack: top {len(top_files)} files by tokens:", file=sys.stderr)
+        for item in top_files:
+            print(f"  ~{item.estimated_tokens:>6} tokens  {item.path}", file=sys.stderr)
 
     return 0
 
