@@ -128,6 +128,20 @@ class CtxpackTests(unittest.TestCase):
             mock_copy.assert_called_once()
             self.assertIn("copied output to clipboard", err.getvalue())
 
+    def test_respects_ctxpackignore_and_skip_lockfiles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".ctxpackignore").write_text("*.snap\ndocs/\n", encoding="utf-8")
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / "ui.snap").write_text("snapshot\n", encoding="utf-8")
+            (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(skip_lockfiles=True))
+            paths = [f.path for f in result.files]
+            self.assertEqual(paths, [".ctxpackignore", "app.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

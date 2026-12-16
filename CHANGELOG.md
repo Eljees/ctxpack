@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Automatic `.ctxpackignore` support for excluding LLM-noisy files without modifying `.gitignore`.
+- `--skip-lockfiles` CLI flag (and `skip_lockfiles` option) to skip common package-manager lockfiles.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

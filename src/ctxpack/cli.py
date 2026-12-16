@@ -78,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Do not read rules from .gitignore.",
     )
     parser.add_argument(
+        "--skip-lockfiles",
+        action="store_true",
+        help="Skip common package-manager lockfiles (package-lock.json, poetry.lock, etc.).",
+    )
+    parser.add_argument(
         "--stats",
         action="store_true",
         help="Print packing summary statistics to stderr.",
@@ -143,6 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         include=tuple(args.include),
         exclude=tuple(args.exclude),
         use_gitignore=not args.no_gitignore,
+        skip_lockfiles=args.skip_lockfiles,
         max_file_bytes=args.max_file_bytes,
         max_tokens=args.max_tokens,
         line_numbers=args.line_numbers,

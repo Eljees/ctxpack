@@ -48,6 +48,7 @@ class PackOptions:
     include: Sequence[str] = ()
     exclude: Sequence[str] = ()
     use_gitignore: bool = True
+    skip_lockfiles: bool = False
     max_file_bytes: int = 256 * 1024
     max_tokens: int | None = None
     line_numbers: bool = False
@@ -238,6 +239,7 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
     matcher = IgnoreMatcher.from_directory(
         root_path,
         use_gitignore=opts.use_gitignore,
+        skip_lockfiles=opts.skip_lockfiles,
         extra_excludes=opts.exclude,
     )
     result = PackResult(root=root_path)

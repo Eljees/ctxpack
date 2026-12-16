@@ -5,7 +5,7 @@ Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**,
 ## Features
 
 - **Zero dependencies**: Pure Python 3.9+ standard library.
-- **`.gitignore`-aware**: Automatically respects `.gitignore` rules (including `!` negation) plus common build/cache directories.
+- **`.gitignore` & `.ctxpackignore`-aware**: Automatically respects `.gitignore` and `.ctxpackignore` rules (including `!` negation) plus common build/cache directories and optional `--skip-lockfiles`.
 - **Binary & size safe**: Skips binary files and oversized files (`--max-file-bytes`).
 - **Token budgeting**: Cap output size with `--max-tokens` and inspect summary stats with `--stats`.
 - **Multiple formats**: Output `markdown` (with fenced code blocks), `xml`, or `json`.

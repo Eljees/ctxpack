@@ -28,6 +28,20 @@ DEFAULT_IGNORES: tuple[str, ...] = (
     "Thumbs.db",
 )
 
+LOCKFILE_IGNORES: tuple[str, ...] = (
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lockb",
+    "poetry.lock",
+    "Pipfile.lock",
+    "uv.lock",
+    "Cargo.lock",
+    "composer.lock",
+    "Gemfile.lock",
+    "go.sum",
+)
+
 
 @dataclass(frozen=True)
 class IgnoreRule:
@@ -104,14 +118,20 @@ class IgnoreMatcher:
         cls,
         root: Path,
         use_gitignore: bool = True,
+        skip_lockfiles: bool = False,
         extra_excludes: Iterable[str] = (),
     ) -> IgnoreMatcher:
-        """Build a matcher from default ignores, .gitignore, and extra patterns."""
+        """Build a matcher from default ignores, .gitignore, .ctxpackignore, and extra patterns."""
         lines: List[str] = list(DEFAULT_IGNORES)
+        if skip_lockfiles:
+            lines.extend(LOCKFILE_IGNORES)
         if use_gitignore:
             gitignore_path = root / ".gitignore"
             if gitignore_path.is_file():
                 lines.extend(gitignore_path.read_text(encoding="utf-8", errors="replace").splitlines())
+        ctxpackignore_path = root / ".ctxpackignore"
+        if ctxpackignore_path.is_file():
+            lines.extend(ctxpackignore_path.read_text(encoding="utf-8", errors="replace").splitlines())
         lines.extend(extra_excludes)
 
         rules: List[IgnoreRule] = []
