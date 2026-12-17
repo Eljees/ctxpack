@@ -12,7 +12,7 @@ Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**,
 - **Zero dependencies**: Pure Python 3.10+ standard library. Nothing to install, nothing to break.
 - **Library + CLI**: Use `ctxpack` from the terminal, or import `pack_directory` in your own Python tools and agents.
 - **Token budgeting**: Cap output with `--max-tokens`, and use `--stats` / `--top N` to see exactly which files are eating your budget.
-- **Ignore-aware**: Respects `.gitignore` and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
+- **Ignore-aware**: Respects `.gitignore` (including nested ones, each scoped to its directory like git) and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
 
 ## Example
 

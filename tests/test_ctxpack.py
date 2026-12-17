@@ -30,6 +30,30 @@ class CtxpackTests(unittest.TestCase):
             paths = [f.path for f in result.files]
             self.assertEqual(paths, [".gitignore", "app.py", "keep.log"])
 
+    def test_respects_nested_gitignore(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitignore").write_text("*.tmp\n", encoding="utf-8")
+            (root / "app.py").write_text("print('hello')\n", encoding="utf-8")
+            (root / "a.tmp").write_text("noise\n", encoding="utf-8")
+            (root / "d.log").write_text("not covered by the nested file\n", encoding="utf-8")
+            sub = root / "sub"
+            sub.mkdir()
+            (sub / ".gitignore").write_text("*.log\n!keep.tmp\n", encoding="utf-8")
+            (sub / "b.log").write_text("noise\n", encoding="utf-8")
+            (sub / "keep.tmp").write_text("important\n", encoding="utf-8")
+            (sub / "c.tmp").write_text("still ignored by the root file\n", encoding="utf-8")
+
+            result = pack_directory(root)
+            paths = [f.path for f in result.files]
+            # sub/.gitignore only applies below sub/ (*.log there, not
+            # d.log at the root) and re-includes keep.tmp over the root
+            # rule; c.tmp stays ignored by the root file.
+            self.assertEqual(
+                paths,
+                [".gitignore", "app.py", "d.log", "sub/.gitignore", "sub/keep.tmp"],
+            )
+
     def test_skips_binary_and_large_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
