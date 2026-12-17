@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, List, Sequence
@@ -102,9 +103,10 @@ class IgnoreRule:
     negated: bool
     dir_only: bool
     anchored: bool
+    base: str = ""  # directory the rule is scoped to (POSIX, relative to root)
 
     @classmethod
-    def parse(cls, raw_line: str) -> IgnoreRule | None:
+    def parse(cls, raw_line: str, base: str = "") -> IgnoreRule | None:
         """Parse a single line from a .gitignore file or ignore list."""
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -132,6 +134,7 @@ class IgnoreRule:
             negated=negated,
             dir_only=dir_only,
             anchored=anchored,
+            base=base,
         )
 
     def matches(self, rel_posix: str, is_dir: bool) -> bool:
@@ -140,6 +143,13 @@ class IgnoreRule:
             return False
 
         rel = rel_posix.strip("/")
+        # A rule from a nested .gitignore only applies below its directory,
+        # and its patterns are relative to that directory, like git.
+        if self.base:
+            prefix = f"{self.base}/"
+            if not rel.startswith(prefix):
+                return False
+            rel = rel[len(prefix):]
         if not rel:
             return False
 
@@ -158,6 +168,18 @@ class IgnoreRule:
         )
 
 
+def _iter_gitignore_files(root: Path) -> Iterable[Path]:
+    """Yield .gitignore files under root, shallowest first.
+
+    Sorted walk order keeps the rule order deterministic: a nested file's
+    rules are parsed after its parents', matching git's precedence.
+    """
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d != ".git")
+        if ".gitignore" in filenames:
+            yield Path(dirpath) / ".gitignore"
+
+
 class IgnoreMatcher:
     """Evaluates whether relative paths should be excluded."""
 
@@ -173,21 +195,27 @@ class IgnoreMatcher:
         extra_excludes: Iterable[str] = (),
     ) -> IgnoreMatcher:
         """Build a matcher from default ignores, .gitignore, .ctxpackignore, and extra patterns."""
-        lines: List[str] = list(DEFAULT_IGNORES)
+        # Each line carries the directory its rule is scoped to; nested
+        # .gitignore files come after their parents, so they win on ties.
+        raw_rules: List[tuple[str, str]] = [(line, "") for line in DEFAULT_IGNORES]
         if skip_lockfiles:
-            lines.extend(LOCKFILE_IGNORES)
+            raw_rules.extend((line, "") for line in LOCKFILE_IGNORES)
         if use_gitignore:
-            gitignore_path = root / ".gitignore"
-            if gitignore_path.is_file():
-                lines.extend(gitignore_path.read_text(encoding="utf-8", errors="replace").splitlines())
+            for gitignore_path in _iter_gitignore_files(root):
+                base = gitignore_path.parent.relative_to(root).as_posix()
+                if base == ".":
+                    base = ""
+                text = gitignore_path.read_text(encoding="utf-8", errors="replace")
+                raw_rules.extend((line, base) for line in text.splitlines())
         ctxpackignore_path = root / ".ctxpackignore"
         if ctxpackignore_path.is_file():
-            lines.extend(ctxpackignore_path.read_text(encoding="utf-8", errors="replace").splitlines())
-        lines.extend(extra_excludes)
+            text = ctxpackignore_path.read_text(encoding="utf-8", errors="replace")
+            raw_rules.extend((line, "") for line in text.splitlines())
+        raw_rules.extend((line, "") for line in extra_excludes)
 
         rules: List[IgnoreRule] = []
-        for line in lines:
-            parsed = IgnoreRule.parse(line)
+        for line, base in raw_rules:
+            parsed = IgnoreRule.parse(line, base=base)
             if parsed is not None:
                 rules.append(parsed)
         return cls(rules)

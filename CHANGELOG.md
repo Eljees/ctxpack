@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Nested `.gitignore` files are now read, not just the root one. Each file's
+  rules are scoped to its own directory (patterns are relative to it) and
+  deeper files take precedence over shallower ones, including `!` negation,
+  matching git. `.ctxpackignore` stays root-only.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
