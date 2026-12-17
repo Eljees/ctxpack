@@ -83,6 +83,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip common package-manager lockfiles (package-lock.json, poetry.lock, etc.).",
     )
     parser.add_argument(
+        "--include-secrets",
+        action="store_true",
+        help="Include files that look like credentials (.env, private keys, etc.). "
+        "Excluded by default; use with care.",
+    )
+    parser.add_argument(
         "--stats",
         action="store_true",
         help="Print packing summary statistics to stderr.",
@@ -149,10 +155,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         exclude=tuple(args.exclude),
         use_gitignore=not args.no_gitignore,
         skip_lockfiles=args.skip_lockfiles,
+        include_secrets=args.include_secrets,
         max_file_bytes=args.max_file_bytes,
         max_tokens=args.max_tokens,
         line_numbers=args.line_numbers,
     )
+
+    if args.include_secrets:
+        print(
+            "ctxpack: warning: --include-secrets is on; credential files "
+            "(.env, private keys, etc.) may be included in the output",
+            file=sys.stderr,
+        )
 
     try:
         result = pack_directory(args.path, options=options)
@@ -182,7 +196,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"ctxpack: {len(result.files)} files, ~{result.total_tokens} tokens "
             f"(skipped: {result.skipped_binary} binary, "
             f"{result.skipped_too_large} too large, "
-            f"{result.skipped_budget} over budget)",
+            f"{result.skipped_budget} over budget, "
+            f"{result.skipped_secrets} secret)",
             file=sys.stderr,
         )
 
