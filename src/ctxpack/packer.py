@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Literal, Sequence
 from xml.sax.saxutils import escape
 
-from ctxpack.ignore import IgnoreMatcher, matches_any_glob
+from ctxpack.ignore import IgnoreMatcher, is_secret_path, matches_any_glob
 
 OutputFormat = Literal["markdown", "xml", "json"]
 
@@ -49,6 +49,7 @@ class PackOptions:
     exclude: Sequence[str] = ()
     use_gitignore: bool = True
     skip_lockfiles: bool = False
+    include_secrets: bool = False
     max_file_bytes: int = 256 * 1024
     max_tokens: int | None = None
     line_numbers: bool = False
@@ -74,6 +75,7 @@ class PackResult:
     skipped_binary: int = 0
     skipped_too_large: int = 0
     skipped_budget: int = 0
+    skipped_secrets: int = 0
 
     @property
     def total_tokens(self) -> int:
@@ -179,6 +181,7 @@ class PackResult:
                 "skipped_binary": self.skipped_binary,
                 "skipped_too_large": self.skipped_too_large,
                 "skipped_budget": self.skipped_budget,
+                "skipped_secrets": self.skipped_secrets,
             },
             "tree": self.render_tree(),
             "files": [
@@ -250,6 +253,9 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
         kept_dirs: List[str] = []
         for dname in sorted(dirnames):
             rel_posix = (rel_dir / dname).as_posix()
+            if not opts.include_secrets and is_secret_path(rel_posix, is_dir=True):
+                result.skipped_secrets += 1
+                continue
             if not matcher.is_ignored(rel_posix, is_dir=True):
                 kept_dirs.append(dname)
         dirnames[:] = kept_dirs
@@ -257,6 +263,9 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
         for fname in sorted(filenames):
             rel_path = rel_dir / fname
             rel_posix = rel_path.as_posix()
+            if not opts.include_secrets and is_secret_path(rel_posix):
+                result.skipped_secrets += 1
+                continue
             if matcher.is_ignored(rel_posix, is_dir=False):
                 continue
             if not matches_any_glob(rel_posix, opts.include):

@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ctxpack"
-version = "0.1.0"
-description = "Pack any codebase into clean, token-budgeted Markdown, XML, or JSON context for LLMs."
+version = "0.2.0"
+description = "Pack any codebase into clean, token-budgeted Markdown, XML, or JSON context for LLMs. Zero dependencies, secret-safe by default."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [
     { name = "syedaamish11", email = "aamishahmed62@gmail.com" },
 ]
@@ -20,7 +20,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",

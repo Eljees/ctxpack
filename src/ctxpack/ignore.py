@@ -42,6 +42,57 @@ LOCKFILE_IGNORES: tuple[str, ...] = (
     "go.sum",
 )
 
+# Files that commonly contain credentials. These are excluded by default
+# even when they are not listed in .gitignore, because packed output is
+# usually pasted into an LLM. Only an explicit opt-in re-includes them.
+SECRET_FILE_PATTERNS: tuple[str, ...] = (
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.keystore",
+    "id_rsa*",
+    "id_ed25519*",
+    "id_ecdsa*",
+    "id_dsa*",
+    "credentials.json",
+    "service-account*.json",
+    "*.credentials",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+)
+
+# Template/example files and public keys are safe to share.
+SECRET_FILE_EXCEPTIONS: tuple[str, ...] = (
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+    "*.pub",
+)
+
+SECRET_DIR_NAMES: tuple[str, ...] = (
+    "secrets",
+    ".secrets",
+)
+
+
+def is_secret_path(rel_posix: str, is_dir: bool = False) -> bool:
+    """Return True if a relative POSIX path looks like it holds credentials."""
+    parts = [part for part in rel_posix.strip("/").split("/") if part]
+    if not parts:
+        return False
+    if any(part in SECRET_DIR_NAMES for part in parts[:-1]):
+        return True
+    if is_dir:
+        return parts[-1] in SECRET_DIR_NAMES
+    name = parts[-1]
+    if any(fnmatch.fnmatch(name, pat) for pat in SECRET_FILE_EXCEPTIONS):
+        return False
+    return any(fnmatch.fnmatch(name, pat) for pat in SECRET_FILE_PATTERNS)
+
 
 @dataclass(frozen=True)
 class IgnoreRule:

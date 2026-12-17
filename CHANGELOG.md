@@ -4,9 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
+- Secret-safe defaults: `.env` files, private keys, credential files, and
+  `secrets/` directories are excluded even when they are not gitignored.
+  `--include-secrets` (or `include_secrets=True`) opts back in explicitly,
+  and skipped secret files are counted in `--stats` and the JSON summary.
 - Automatic `.ctxpackignore` support for excluding LLM-noisy files without modifying `.gitignore`.
 - `--skip-lockfiles` CLI flag (and `skip_lockfiles` option) to skip common package-manager lockfiles.
+- Issue templates, `SECURITY.md`, and an expanded contributing guide.
+
+### Changed
+- Minimum supported Python is now 3.10, matching the CI matrix.
 
 ## [0.1.0] - 2026-12-15
 

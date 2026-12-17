@@ -1,15 +1,50 @@
 # ctxpack
 
-Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs—with zero runtime dependencies.
+[![CI](https://github.com/syedaamish11/ctxpack/actions/workflows/ci.yml/badge.svg)](https://github.com/syedaamish11/ctxpack/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-## Features
+Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs — with zero runtime dependencies and secret-safe defaults.
 
-- **Zero dependencies**: Pure Python 3.9+ standard library.
-- **`.gitignore` & `.ctxpackignore`-aware**: Automatically respects `.gitignore` and `.ctxpackignore` rules (including `!` negation) plus common build/cache directories and optional `--skip-lockfiles`.
-- **Binary & size safe**: Skips binary files and oversized files (`--max-file-bytes`).
-- **Token budgeting**: Cap output size with `--max-tokens` and inspect summary stats with `--stats`.
-- **Multiple formats**: Output `markdown` (with fenced code blocks), `xml`, or `json`.
-- **Library + CLI**: Use `ctxpack` from the terminal or import `pack_directory` in Python.
+## Why ctxpack?
+
+- **Secret-safe by default**: `.env` files, private keys, credential files and `secrets/` directories are excluded even if they are not in your `.gitignore`, so you don't paste credentials into an LLM by accident. `--include-secrets` opts back in, explicitly.
+- **Zero dependencies**: Pure Python 3.10+ standard library. Nothing to install, nothing to break.
+- **Library + CLI**: Use `ctxpack` from the terminal, or import `pack_directory` in your own Python tools and agents.
+- **Token budgeting**: Cap output with `--max-tokens`, and use `--stats` / `--top N` to see exactly which files are eating your budget.
+- **Ignore-aware**: Respects `.gitignore` and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
+
+## Example
+
+```bash
+$ ctxpack . --stats --top 3 -o context.md
+ctxpack: 13 files, ~9537 tokens (skipped: 0 binary, 0 too large, 0 over budget, 0 secret)
+ctxpack: top 3 files by tokens:
+  ~  2489 tokens  src/ctxpack/packer.py
+  ~  2251 tokens  tests/test_ctxpack.py
+  ~  1610 tokens  src/ctxpack/cli.py
+```
+
+The packed Markdown starts with a summary and directory tree, then each
+file in a fenced code block with its language detected:
+
+````markdown
+# Context: ctxpack
+
+- Files: 13
+- Estimated tokens: ~9537
+
+## Directory Tree
+
+```text
+ctxpack/
+|-- src/
+|   `-- ctxpack/
+|       |-- cli.py
+|       `-- packer.py
+`-- README.md
+```
+````
 
 ## Installation
 
@@ -56,6 +91,25 @@ ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
 
+## Safety
+
+Packed output is usually pasted into an LLM, so ctxpack excludes files
+that commonly contain credentials by default:
+
+- `.env` and `.env.*` (templates like `.env.example` are still included)
+- Private keys and certificates: `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, and similar
+- Credential files: `credentials.json`, `service-account*.json`, `.npmrc`, `.pypirc`, `.netrc`
+- `secrets/` and `.secrets/` directories
+
+These exclusions cannot be undone by `.gitignore` negation or `--include`
+globs. If you really need them in the output, pass `--include-secrets`
+(or `include_secrets=True` in the Python API); the CLI prints a warning
+when you do. Skipped secret files are counted in `--stats` and in the
+JSON summary as `skipped_secrets`.
+
+This is a safety net, not a guarantee: always glance at packed output
+before sharing it, especially from repositories you don't control.
+
 ## Python API
 
 ```python
@@ -67,6 +121,7 @@ result = pack_directory(
 )
 print(result.render_tree())
 print(result.format("markdown", line_numbers=True))
+print(f"Skipped {result.skipped_secrets} secret file(s)")
 ```
 
 ## Development
@@ -76,6 +131,10 @@ Run the test suite:
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Found a security issue? Please follow [SECURITY.md](SECURITY.md) instead
+of opening a public issue.
 
 ## License
 

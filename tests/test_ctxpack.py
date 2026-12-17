@@ -143,5 +143,64 @@ class CtxpackTests(unittest.TestCase):
             self.assertEqual(paths, [".ctxpackignore", "app.py"])
 
 
+    def test_secrets_excluded_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / ".env").write_text("API_KEY=super-secret\n", encoding="utf-8")
+            (root / ".env.example").write_text("API_KEY=\n", encoding="utf-8")
+            (root / "deploy.pem").write_text("-----BEGIN KEY-----\n", encoding="utf-8")
+            (root / "secrets").mkdir()
+            (root / "secrets" / "prod.txt").write_text("hidden\n", encoding="utf-8")
+
+            result = pack_directory(root)
+            paths = [f.path for f in result.files]
+            self.assertEqual(paths, [".env.example", "app.py"])
+            self.assertEqual(result.skipped_secrets, 3)
+
+    def test_include_secrets_opt_in(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("API_KEY=super-secret\n", encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(include_secrets=True))
+            self.assertEqual([f.path for f in result.files], [".env"])
+            self.assertEqual(result.skipped_secrets, 0)
+
+    def test_gitignore_negation_cannot_reinclude_secret(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitignore").write_text("!.env\n", encoding="utf-8")
+            (root / ".env").write_text("API_KEY=super-secret\n", encoding="utf-8")
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(include=(".env", "app.py")))
+            self.assertEqual([f.path for f in result.files], ["app.py"])
+            self.assertEqual(result.skipped_secrets, 1)
+
+    def test_cli_include_secrets_warns_and_stats_count_secrets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("API_KEY=super-secret\n", encoding="utf-8")
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            out_file = root / "bundle.md"
+            err = io.StringIO()
+
+            with patch("sys.stderr", err):
+                code = main([str(root), "-o", str(out_file), "--stats"])
+
+            self.assertEqual(code, 0)
+            self.assertIn("1 secret", err.getvalue())
+            self.assertNotIn("super-secret", out_file.read_text(encoding="utf-8"))
+
+            err = io.StringIO()
+            with patch("sys.stderr", err):
+                code = main(
+                    [str(root), "-o", str(out_file), "--include-secrets"]
+                )
+            self.assertEqual(code, 0)
+            self.assertIn("warning: --include-secrets", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
