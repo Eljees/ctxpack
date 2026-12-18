@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Sequence
 
 from ctxpack import __version__
+from ctxpack.config import ConfigError, load_config
 from ctxpack.packer import PackOptions, pack_directory
 
 
@@ -35,14 +36,14 @@ def build_parser() -> argparse.ArgumentParser:
         "-f",
         "--format",
         choices=("markdown", "xml", "json"),
-        default="markdown",
-        help="Output format (default: markdown).",
+        default=None,
+        help="Output format (default: markdown, or ctxpack.toml 'format').",
     )
     parser.add_argument(
         "-i",
         "--include",
         action="append",
-        default=[],
+        default=None,
         metavar="GLOB",
         help="Only include files matching this glob pattern (repeatable).",
     )
@@ -50,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-e",
         "--exclude",
         action="append",
-        default=[],
+        default=None,
         metavar="PATTERN",
         help="Exclude files matching this gitignore-style pattern (repeatable).",
     )
@@ -63,24 +64,36 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-file-bytes",
         type=int,
-        default=256 * 1024,
+        default=None,
         help="Skip files larger than this many bytes (default: 262144).",
     )
     parser.add_argument(
         "-n",
         "--line-numbers",
-        action="store_true",
-        help="Prepend line numbers to file contents (Markdown and XML).",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Prepend line numbers to file contents (Markdown and XML). "
+        "Use --no-line-numbers to override ctxpack.toml.",
     )
     parser.add_argument(
-        "--no-gitignore",
-        action="store_true",
-        help="Do not read rules from .gitignore.",
+        "--gitignore",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        dest="use_gitignore",
+        help="Read rules from .gitignore files (the default). "
+        "Use --no-gitignore to disable, overriding ctxpack.toml.",
     )
     parser.add_argument(
         "--skip-lockfiles",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Skip common package-manager lockfiles (package-lock.json, poetry.lock, etc.). "
+        "Use --no-skip-lockfiles to override ctxpack.toml.",
+    )
+    parser.add_argument(
+        "--no-config",
         action="store_true",
-        help="Skip common package-manager lockfiles (package-lock.json, poetry.lock, etc.).",
+        help="Ignore ctxpack.toml in the packed directory.",
     )
     parser.add_argument(
         "--include-secrets",
@@ -144,21 +157,40 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.max_tokens is not None and args.max_tokens < 0:
         parser.error("--max-tokens must be non-negative")
-    if args.max_file_bytes < 0:
+    if args.max_file_bytes is not None and args.max_file_bytes < 0:
         parser.error("--max-file-bytes must be non-negative")
     if args.top < 0:
         parser.error("--top must be non-negative")
 
+    # Precedence: CLI flag > ctxpack.toml > built-in default. CLI options
+    # that can come from the config file default to None when not passed,
+    # which is how "not passed" is told apart from "passed the default".
+    config_values = {}
+    if not args.no_config:
+        try:
+            config = load_config(args.path)
+        except ConfigError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        config_values = config.values
+        for warning in config.warnings:
+            print(f"ctxpack: warning: {warning}", file=sys.stderr)
+
+    def pick(cli_value, option_name, default):
+        if cli_value is not None:
+            return cli_value
+        return config_values.get(option_name, default)
+
     options = PackOptions(
-        output_format=args.format,
-        include=tuple(args.include),
-        exclude=tuple(args.exclude),
-        use_gitignore=not args.no_gitignore,
-        skip_lockfiles=args.skip_lockfiles,
+        output_format=pick(args.format, "output_format", "markdown"),
+        include=tuple(pick(args.include, "include", ())),
+        exclude=tuple(pick(args.exclude, "exclude", ())),
+        use_gitignore=pick(args.use_gitignore, "use_gitignore", True),
+        skip_lockfiles=pick(args.skip_lockfiles, "skip_lockfiles", False),
         include_secrets=args.include_secrets,
-        max_file_bytes=args.max_file_bytes,
-        max_tokens=args.max_tokens,
-        line_numbers=args.line_numbers,
+        max_file_bytes=pick(args.max_file_bytes, "max_file_bytes", 256 * 1024),
+        max_tokens=pick(args.max_tokens, "max_tokens", None),
+        line_numbers=pick(args.line_numbers, "line_numbers", False),
     )
 
     if args.include_secrets:

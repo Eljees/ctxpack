@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `ctxpack.toml` config file in the packed root: `include`, `exclude`,
+  `max-tokens`, `max-file-bytes`, `format`, `line-numbers`,
+  `skip-lockfiles`, and `use-gitignore` can be committed as project
+  defaults. Precedence is CLI flag > config > built-in default, boolean
+  flags gained `--no-...` forms to override the config, and `--no-config`
+  ignores the file. Unknown keys warn; wrong-typed values error naming the
+  key. `include-secrets` is deliberately not allowed in the config file,
+  so a committed config cannot switch off secret-safe defaults.
+- Python 3.10 now depends on `tomli` (conditional dependency) to parse
+  TOML, since stdlib `tomllib` only exists on 3.11+. Python 3.11+ remains
+  dependency-free.
 - Nested `.gitignore` files are now read, not just the root one. Each file's
   rules are scoped to its own directory (patterns are relative to it) and
   deeper files take precedence over shallower ones, including `!` negation,

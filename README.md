@@ -4,12 +4,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs — with zero runtime dependencies and secret-safe defaults.
+Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs — with secret-safe defaults and no runtime dependencies on Python 3.11+.
 
 ## Why ctxpack?
 
 - **Secret-safe by default**: `.env` files, private keys, credential files and `secrets/` directories are excluded even if they are not in your `.gitignore`, so you don't paste credentials into an LLM by accident. `--include-secrets` opts back in, explicitly.
-- **Zero dependencies**: Pure Python 3.10+ standard library. Nothing to install, nothing to break.
+- **(Almost) zero dependencies**: Pure standard library on Python 3.11+. On Python 3.10 the only dependency is `tomli`, used to read `ctxpack.toml` (the stdlib `tomllib` arrived in 3.11).
 - **Library + CLI**: Use `ctxpack` from the terminal, or import `pack_directory` in your own Python tools and agents.
 - **Token budgeting**: Cap output with `--max-tokens`, and use `--stats` / `--top N` to see exactly which files are eating your budget.
 - **Ignore-aware**: Respects `.gitignore` (including nested ones, each scoped to its directory like git) and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
@@ -90,6 +90,35 @@ Export structured JSON or XML:
 ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
+
+
+## Configuration
+
+Commit a `ctxpack.toml` in the root of the directory you pack to set
+project defaults, so nobody has to remember the right flags:
+
+```toml
+include = ["src/**/*.py"]
+exclude = ["tests/fixtures/**"]
+max-tokens = 50000
+max-file-bytes = 262144
+format = "markdown"
+line-numbers = false
+skip-lockfiles = true
+use-gitignore = true
+```
+
+All keys are optional. Precedence is **CLI flag > `ctxpack.toml` >
+built-in default**, and boolean flags can force a config `true` back off
+(`--no-skip-lockfiles`, `--no-line-numbers`, `--no-gitignore`). Pass
+`--no-config` to ignore the file entirely.
+
+Unknown keys warn on stderr instead of failing; a value of the wrong type
+is an error naming the key. One key is deliberately unsupported:
+`include-secrets` cannot be set in the config file, so a committed config
+can never silently switch off the secret-safe default for everyone who
+clones the repo. Including credential files stays an explicit per-run
+choice via `--include-secrets`.
 
 ## Safety
 
