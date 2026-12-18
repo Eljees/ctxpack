@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- README example for enforcing an estimated context token budget in GitHub Actions.
 - `ctxpack.toml` config file in the packed root: `include`, `exclude`,
   `max-tokens`, `max-file-bytes`, `format`, `line-numbers`,
   `skip-lockfiles`, and `use-gitignore` can be committed as project
