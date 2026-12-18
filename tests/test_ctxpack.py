@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ctxpack import PackOptions, pack_directory
+from ctxpack import PackOptions, load_config, pack_directory
 from ctxpack.cli import main
 
 
@@ -224,6 +224,206 @@ class CtxpackTests(unittest.TestCase):
                 )
             self.assertEqual(code, 0)
             self.assertIn("warning: --include-secrets", err.getvalue())
+
+
+    # --- ctxpack.toml config file (issue #3) ---
+
+    def _run_cli(self, root: Path, out_file: Path, *extra: str):
+        """Run the CLI writing to out_file; return (exit code, stderr)."""
+        err = io.StringIO()
+        with patch("sys.stderr", err):
+            code = main([str(root), "-o", str(out_file), *extra])
+        return code, err.getvalue()
+
+    def test_config_values_applied_when_no_cli_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'include = ["*.py"]\nformat = "json"\n', encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / "notes.md").write_text("# notes\n", encoding="utf-8")
+            out_file = base / "out.json"
+
+            code, _ = self._run_cli(root, out_file)
+
+            self.assertEqual(code, 0)
+            parsed = json.loads(out_file.read_text(encoding="utf-8"))
+            self.assertEqual([f["path"] for f in parsed["files"]], ["app.py"])
+
+    def test_cli_flags_override_config_scalar_and_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'include = ["*.py"]\nformat = "json"\n', encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / "notes.md").write_text("# notes\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, _ = self._run_cli(root, out_file, "-f", "markdown", "-i", "*.md")
+
+            self.assertEqual(code, 0)
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("notes.md", content)
+            self.assertNotIn("app.py", content)
+            self.assertTrue(content.startswith("# Context:"))
+
+    def test_no_skip_lockfiles_overrides_config_true(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                "skip-lockfiles = true\n", encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, _ = self._run_cli(root, out_file)
+            self.assertEqual(code, 0)
+            self.assertNotIn(
+                "package-lock.json", out_file.read_text(encoding="utf-8")
+            )
+
+            code, _ = self._run_cli(root, out_file, "--no-skip-lockfiles")
+            self.assertEqual(code, 0)
+            self.assertIn("package-lock.json", out_file.read_text(encoding="utf-8"))
+
+    def test_config_include_secrets_is_ignored_with_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                "include-secrets = true\n", encoding="utf-8"
+            )
+            (root / ".env").write_text("API_KEY=<redacted>\n", encoding="utf-8")
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, stderr_text = self._run_cli(root, out_file)
+
+            self.assertEqual(code, 0)
+            self.assertIn("include-secrets", stderr_text)
+            self.assertIn("cannot be set in the config", stderr_text)
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("app.py", content)
+            self.assertNotIn("<redacted>", content)
+
+    def test_config_unknown_key_warns_but_succeeds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'max-tokenz = 100\nformat = "xml"\n', encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            out_file = base / "out.xml"
+
+            code, stderr_text = self._run_cli(root, out_file)
+
+            self.assertEqual(code, 0)
+            self.assertIn("unknown key 'max-tokenz'", stderr_text)
+            self.assertIn("<file", out_file.read_text(encoding="utf-8"))
+
+    def test_config_malformed_toml_returns_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                "max-tokens = [unclosed\n", encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+
+            code, stderr_text = self._run_cli(root, base / "out.md")
+
+            self.assertEqual(code, 2)
+            self.assertIn("ctxpack.toml", stderr_text)
+
+    def test_config_wrong_type_returns_2_naming_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'max-tokens = "lots"\n', encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+
+            code, stderr_text = self._run_cli(root, base / "out.md")
+
+            self.assertEqual(code, 2)
+            self.assertIn("'max-tokens'", stderr_text)
+
+    def test_no_config_flag_ignores_config_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'include = ["*.py"]\n', encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / "notes.md").write_text("# notes\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, _ = self._run_cli(root, out_file, "--no-config")
+
+            self.assertEqual(code, 0)
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("app.py", content)
+            self.assertIn("notes.md", content)
+
+    def test_no_config_file_behaves_as_before(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            out_a = base / "a.md"
+            out_b = base / "b.md"
+
+            code_a, _ = self._run_cli(root, out_a)
+            code_b, _ = self._run_cli(root, out_b, "--no-config")
+
+            self.assertEqual((code_a, code_b), (0, 0))
+            self.assertEqual(
+                out_a.read_text(encoding="utf-8"),
+                out_b.read_text(encoding="utf-8"),
+            )
+            self.assertEqual(load_config(root).values, {})
+
+    def test_load_config_normalizes_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ctxpack.toml").write_text(
+                'exclude = ["tests/**"]\n'
+                "max-tokens = 50000\n"
+                "line-numbers = true\n"
+                "use-gitignore = false\n",
+                encoding="utf-8",
+            )
+
+            config = load_config(root)
+
+            self.assertEqual(
+                config.values,
+                {
+                    "exclude": ("tests/**",),
+                    "max_tokens": 50000,
+                    "line_numbers": True,
+                    "use_gitignore": False,
+                },
+            )
+            self.assertEqual(config.warnings, [])
 
 
 if __name__ == "__main__":
