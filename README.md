@@ -92,6 +92,63 @@ ctxpack . --format xml -o context.xml
 ```
 
 
+## Enforce a token budget in CI
+
+To catch context growth in pull requests, save this example as
+`.github/workflows/context-budget.yml` in your repository. Set
+`CONTEXT_TOKEN_BUDGET` to the estimated token limit you want to enforce.
+
+```yaml
+name: Context budget
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  context-budget:
+    runs-on: ubuntu-latest
+    env:
+      CONTEXT_TOKEN_BUDGET: "30000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ctxpack
+        run: python -m pip install git+https://github.com/syedaamish11/ctxpack.git
+      - name: Check context budget
+        shell: bash
+        run: |
+          ctxpack . --no-config --format json -o "$RUNNER_TEMP/ctxpack.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          budget = int(os.environ["CONTEXT_TOKEN_BUDGET"])
+          if budget < 0:
+              raise SystemExit("CONTEXT_TOKEN_BUDGET must be non-negative")
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "ctxpack.json"
+          summary = json.loads(report.read_text(encoding="utf-8"))["summary"]
+          tokens = summary["estimated_tokens"]
+          print(f"Estimated context tokens: {tokens} / {budget}")
+          if tokens > budget:
+              raise SystemExit("Context token budget exceeded")
+          PY
+```
+
+A pack at or below the budget passes; a larger pack fails. The workflow measures
+an uncapped pack because `--max-tokens` skips files that would exceed its limit.
+`--no-config` also prevents a committed `max-tokens` setting from silently
+truncating the pack. The usual ignore and secret exclusions still apply. To
+restrict what CI measures, use `.ctxpackignore` or explicit `--include` and
+`--exclude` flags. The temporary JSON contains packed file contents, so the
+workflow reports only the estimated total and does not upload the file.
+
 ## Configuration
 
 Commit a `ctxpack.toml` in the root of the directory you pack to set
