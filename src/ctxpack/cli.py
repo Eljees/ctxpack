@@ -11,6 +11,7 @@ from typing import Sequence
 
 from ctxpack import __version__
 from ctxpack.config import ConfigError, load_config
+from ctxpack.gitfiles import GitError, changed_files
 from ctxpack.packer import PackOptions, pack_directory
 
 
@@ -94,6 +95,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-config",
         action="store_true",
         help="Ignore ctxpack.toml in the packed directory.",
+    )
+    parser.add_argument(
+        "--changed",
+        action="store_true",
+        help="Only pack files changed in git (staged, unstaged, and "
+        "untracked). Ignore rules and secret exclusions still apply. "
+        "CLI-only: cannot be set in ctxpack.toml.",
     )
     parser.add_argument(
         "--include-secrets",
@@ -181,6 +189,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             return cli_value
         return config_values.get(option_name, default)
 
+    only_files = None
+    if args.changed:
+        try:
+            changed = changed_files(args.path)
+        except GitError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        only_files = frozenset(changed)
+        if not changed:
+            print(
+                "ctxpack: no changed files; pack is empty",
+                file=sys.stderr,
+            )
+
     options = PackOptions(
         output_format=pick(args.format, "output_format", "markdown"),
         include=tuple(pick(args.include, "include", ())),
@@ -191,6 +213,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_file_bytes=pick(args.max_file_bytes, "max_file_bytes", 256 * 1024),
         max_tokens=pick(args.max_tokens, "max_tokens", None),
         line_numbers=pick(args.line_numbers, "line_numbers", False),
+        only_files=only_files,
     )
 
     if args.include_secrets:

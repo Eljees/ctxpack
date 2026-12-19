@@ -7,10 +7,12 @@ budget, format, ...) so every run behaves the same without repeating flags.
 Precedence is: CLI flag > config file > built-in default. The CLI resolves
 that ordering; this module only reads and validates the file.
 
-One key is deliberately not supported: ``include-secrets``. A committed
-config file must never silently switch off the secret-safe default for
-everyone who clones the repository, so that key is ignored with a warning
-and secrets stay an explicit per-run choice (``--include-secrets``).
+Two keys are deliberately not supported: ``include-secrets`` and
+``changed``. A committed config file must never silently switch off the
+secret-safe default, or silently narrow every pack to changed files, for
+everyone who clones the repository. Those keys are ignored with a
+warning and stay explicit per-run choices (``--include-secrets``,
+``--changed``).
 """
 
 from __future__ import annotations
@@ -116,7 +118,7 @@ def load_config(root: str | Path) -> Config:
     """Read ``<root>/ctxpack.toml`` if present.
 
     Returns an empty :class:`Config` when the file does not exist. Unknown
-    keys and the forbidden ``include-secrets`` key produce warnings rather
+    keys and the forbidden ``include-secrets``/``changed`` keys warn rather
     than errors, so typos are surfaced without breaking the run and future
     keys do not break older versions. Malformed TOML and wrong-typed values
     raise :class:`ConfigError` naming the offending key.
@@ -141,6 +143,13 @@ def load_config(root: str | Path) -> Config:
                 "ctxpack.toml: 'include-secrets' cannot be set in the config "
                 "file and was ignored; pass --include-secrets explicitly to "
                 "include credential files"
+            )
+            continue
+        if key == "changed":
+            warnings.append(
+                "ctxpack.toml: 'changed' cannot be set in the config "
+                "file and was ignored; pass --changed explicitly to pack "
+                "only files changed in git"
             )
             continue
         option_name = _KEY_TO_OPTION.get(key)

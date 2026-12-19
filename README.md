@@ -12,6 +12,7 @@ Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**,
 - **(Almost) zero dependencies**: Pure standard library on Python 3.11+. On Python 3.10 the only dependency is `tomli`, used to read `ctxpack.toml` (the stdlib `tomllib` arrived in 3.11).
 - **Library + CLI**: Use `ctxpack` from the terminal, or import `pack_directory` in your own Python tools and agents.
 - **Token budgeting**: Cap output with `--max-tokens`, and use `--stats` / `--top N` to see exactly which files are eating your budget.
+- **Changed-files mode**: `ctxpack . --changed` packs only files changed in git (staged, unstaged, and untracked) — handy for asking an LLM to review your work in progress.
 - **Ignore-aware**: Respects `.gitignore` (including nested ones, each scoped to its directory like git) and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
 
 ## Example
@@ -90,6 +91,22 @@ Export structured JSON or XML:
 ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
+
+Pack only the files you've changed in git — staged, unstaged, and
+untracked — for example to get an LLM review of your work in progress:
+
+```bash
+ctxpack . --changed -o review.md
+```
+
+`--changed` composes with everything else (`--include`, `--exclude`,
+`--max-tokens`, formats), and ignore rules and secret exclusions still
+apply: a modified tracked `.env` stays out unless you also pass
+`--include-secrets` that run. Packing a subdirectory only includes
+changes under it. Outside a git repository it errors clearly instead of
+packing everything, and with no changes it produces an empty pack. It is
+deliberately CLI-only — `changed` cannot be set in `ctxpack.toml`, so a
+committed config can't silently narrow everyone's packs.
 
 
 ## Enforce a token budget in CI
@@ -171,11 +188,12 @@ built-in default**, and boolean flags can force a config `true` back off
 `--no-config` to ignore the file entirely.
 
 Unknown keys warn on stderr instead of failing; a value of the wrong type
-is an error naming the key. One key is deliberately unsupported:
-`include-secrets` cannot be set in the config file, so a committed config
-can never silently switch off the secret-safe default for everyone who
-clones the repo. Including credential files stays an explicit per-run
-choice via `--include-secrets`.
+is an error naming the key. Two keys are deliberately unsupported:
+`include-secrets` and `changed` cannot be set in the config file, so a
+committed config can never silently switch off the secret-safe default
+or narrow every pack to changed files for everyone who clones the repo.
+Both stay explicit per-run choices via `--include-secrets` and
+`--changed`.
 
 ## Safety
 

@@ -53,6 +53,9 @@ class PackOptions:
     max_file_bytes: int = 256 * 1024
     max_tokens: int | None = None
     line_numbers: bool = False
+    # When set, only these root-relative paths are candidates for packing
+    # (used by --changed). Every other filter still applies on top.
+    only_files: frozenset[Path] | None = None
 
 
 @dataclass(frozen=True)
@@ -247,6 +250,11 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
     )
     result = PackResult(root=root_path)
     used_tokens = 0
+    only_posix = (
+        None
+        if opts.only_files is None
+        else {Path(p).as_posix() for p in opts.only_files}
+    )
 
     for current_dir, dirnames, filenames in os.walk(root_path):
         rel_dir = Path(current_dir).relative_to(root_path)
@@ -263,6 +271,8 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
         for fname in sorted(filenames):
             rel_path = rel_dir / fname
             rel_posix = rel_path.as_posix()
+            if only_posix is not None and rel_posix not in only_posix:
+                continue
             if not opts.include_secrets and is_secret_path(rel_posix):
                 result.skipped_secrets += 1
                 continue
