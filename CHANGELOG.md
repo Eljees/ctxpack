@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
 ### Added
 - `--changed` mode: pack only files changed in git (staged, unstaged, and
   untracked), for LLM review of work in progress. Renames pack under the
@@ -25,10 +27,6 @@ All notable changes to this project will be documented in this file.
 - Python 3.10 now depends on `tomli` (conditional dependency) to parse
   TOML, since stdlib `tomllib` only exists on 3.11+. Python 3.11+ remains
   dependency-free.
-- Nested `.gitignore` files are now read, not just the root one. Each file's
-  rules are scoped to its own directory (patterns are relative to it) and
-  deeper files take precedence over shallower ones, including `!` negation,
-  matching git. `.ctxpackignore` stays root-only.
 
 ## [0.2.0] - 2026-12-17
 
@@ -40,6 +38,10 @@ All notable changes to this project will be documented in this file.
 - Automatic `.ctxpackignore` support for excluding LLM-noisy files without modifying `.gitignore`.
 - `--skip-lockfiles` CLI flag (and `skip_lockfiles` option) to skip common package-manager lockfiles.
 - Issue templates, `SECURITY.md`, and an expanded contributing guide.
+- Nested `.gitignore` files are now read, not just the root one. Each file's
+  rules are scoped to its own directory (patterns are relative to it) and
+  deeper files take precedence over shallower ones, including `!` negation,
+  matching git. `.ctxpackignore` stays root-only.
 
 ### Changed
 - Minimum supported Python is now 3.10, matching the CI matrix.
