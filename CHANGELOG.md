@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `--changed` mode: pack only files changed in git (staged, unstaged, and
+  untracked), for LLM review of work in progress. Renames pack under the
+  new name, deleted files are skipped, untracked directories are
+  expanded, and packing a subdirectory only includes changes under it.
+  Ignore rules and secret exclusions still apply, so a modified tracked
+  `.env` stays out without `--include-secrets`. Outside a git repository
+  it errors (exit 2); with no changes it packs empty. `--changed` is
+  CLI-only and cannot be set in `ctxpack.toml`, like `include-secrets`.
 - README example for enforcing an estimated context token budget in GitHub Actions.
 - `ctxpack.toml` config file in the packed root: `include`, `exclude`,
   `max-tokens`, `max-file-bytes`, `format`, `line-numbers`,

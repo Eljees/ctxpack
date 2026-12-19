@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -424,6 +426,192 @@ class CtxpackTests(unittest.TestCase):
                 },
             )
             self.assertEqual(config.warnings, [])
+
+
+    # --- --changed mode (issue #4) ---
+
+    def _git(self, root: Path, *args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(root), *args],
+            check=True,
+            capture_output=True,
+        )
+
+    def _make_repo(self, root: Path) -> None:
+        root.mkdir(parents=True)
+        self._git(root, "init", "--quiet")
+        self._git(root, "config", "user.email", "test@example.com")
+        self._git(root, "config", "user.name", "Test User")
+        self._git(root, "config", "commit.gpgsign", "false")
+
+    def _commit_all(self, root: Path) -> None:
+        self._git(root, "add", "-A")
+        self._git(root, "commit", "--quiet", "-m", "initial")
+
+    def _changed_paths(self, base: Path, root: Path, *extra: str):
+        """Run CLI --changed as JSON; return (exit code, paths, stderr)."""
+        out_file = base / "out.json"
+        err = io.StringIO()
+        with patch("sys.stderr", err):
+            code = main(
+                [str(root), "-o", str(out_file), "-f", "json", "--changed", *extra]
+            )
+        paths = []
+        if code == 0:
+            parsed = json.loads(out_file.read_text(encoding="utf-8"))
+            paths = [f["path"] for f in parsed["files"]]
+        return code, paths, err.getvalue()
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_packs_staged_unstaged_untracked_not_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            for name in ("clean.py", "staged.py", "unstaged.py"):
+                (root / name).write_text("x = 1\n", encoding="utf-8")
+            self._commit_all(root)
+
+            (root / "staged.py").write_text("x = 2\n", encoding="utf-8")
+            self._git(root, "add", "staged.py")
+            (root / "unstaged.py").write_text("x = 3\n", encoding="utf-8")
+            (root / "untracked.py").write_text("x = 4\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(base, root)
+
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, ["staged.py", "unstaged.py", "untracked.py"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_skips_deleted_packs_renamed_and_spaces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / "gone.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "old name.py").write_text("x = 2\n", encoding="utf-8")
+            (root / "keep.py").write_text("x = 3\n", encoding="utf-8")
+            self._commit_all(root)
+
+            (root / "gone.py").unlink()
+            self._git(root, "mv", "old name.py", "new name.py")
+            (root / "keep.py").write_text("x = 33\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(base, root)
+
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, ["keep.py", "new name.py"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_untracked_directory_and_gitignored_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+            self._commit_all(root)
+
+            new_dir = root / "newpkg"
+            new_dir.mkdir()
+            (new_dir / "a.py").write_text("a = 1\n", encoding="utf-8")
+            (new_dir / "b.py").write_text("b = 2\n", encoding="utf-8")
+            (root / "debug.log").write_text("noise\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(base, root)
+
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, ["newpkg/a.py", "newpkg/b.py"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_modified_env_still_secret_safe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / ".env").write_text("API_KEY=old\n", encoding="utf-8")
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+            self._git(root, "add", "-f", ".env", "app.py")
+            self._git(root, "commit", "--quiet", "-m", "initial")
+
+            (root / ".env").write_text("API_KEY=new-secret\n", encoding="utf-8")
+            (root / "app.py").write_text("x = 2\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(base, root)
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, ["app.py"])
+
+            code, paths, _ = self._changed_paths(
+                base, root, "--include-secrets"
+            )
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, [".env", "app.py"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_subdirectory_only_packs_changes_under_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / "top.py").write_text("x = 1\n", encoding="utf-8")
+            sub = root / "sub"
+            sub.mkdir()
+            (sub / "inner.py").write_text("y = 1\n", encoding="utf-8")
+            self._commit_all(root)
+
+            (root / "top.py").write_text("x = 2\n", encoding="utf-8")
+            (sub / "inner.py").write_text("y = 2\n", encoding="utf-8")
+            (sub / "fresh.py").write_text("z = 1\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(base, sub)
+
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, ["fresh.py", "inner.py"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_clean_repo_packs_empty_exit_0(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+            self._commit_all(root)
+
+            code, paths, stderr_text = self._changed_paths(base, root)
+
+            self.assertEqual(code, 0)
+            self.assertEqual(paths, [])
+            self.assertIn("no changed files", stderr_text)
+
+    def test_changed_non_repo_directory_returns_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "plain"
+            root.mkdir()
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+            code, paths, stderr_text = self._changed_paths(base, root)
+
+            self.assertEqual(code, 2)
+            self.assertEqual(paths, [])
+            self.assertIn("git repository", stderr_text)
+
+    def test_config_changed_key_is_ignored_with_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                "changed = true\n", encoding="utf-8"
+            )
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, stderr_text = self._run_cli(root, out_file)
+
+            self.assertEqual(code, 0)
+            self.assertIn("'changed' cannot be set in the config", stderr_text)
+            self.assertIn("app.py", out_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
