@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ctxpack"
+name = "ctxpack-safe"
 version = "0.3.0"
 description = "Pack any codebase into clean, token-budgeted Markdown, XML, or JSON context for LLMs. Secret-safe by default; no dependencies on Python 3.11+."
 readme = "README.md"

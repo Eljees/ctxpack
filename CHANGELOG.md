@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- PyPI distribution as `ctxpack-safe` (the command and import stay
+  `ctxpack`), published from GitHub Actions via PyPI trusted publishing
+  (OIDC, no stored API token).
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

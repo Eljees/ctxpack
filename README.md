@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/syedaamish11/ctxpack/actions/workflows/ci.yml/badge.svg)](https://github.com/syedaamish11/ctxpack/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/ctxpack-safe.svg)](https://pypi.org/project/ctxpack-safe/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
 Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs — with secret-safe defaults and no runtime dependencies on Python 3.11+.
@@ -48,6 +49,15 @@ ctxpack/
 ````
 
 ## Installation
+
+```bash
+pip install ctxpack-safe
+```
+
+The PyPI distribution is named `ctxpack-safe` (plain `ctxpack` was already
+taken); the installed command and Python import are still `ctxpack`.
+
+Or install straight from git:
 
 ```bash
 pip install git+https://github.com/syedaamish11/ctxpack.git
