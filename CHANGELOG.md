@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `ctxpack-token-budget` pre-commit hook to fail when the uncapped estimated
+  context token count exceeds a configured limit, retaining ignore and
+  secret-safe defaults.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added

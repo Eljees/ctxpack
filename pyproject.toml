@@ -39,6 +39,7 @@ Issues = "https://github.com/syedaamish11/ctxpack/issues"
 
 [project.scripts]
 ctxpack = "ctxpack.cli:main"
+ctxpack-check = "ctxpack.check:main"
 ctxpack-mcp = "ctxpack.mcp:main"
 
 [tool.setuptools.packages.find]
