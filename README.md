@@ -261,6 +261,45 @@ print(result.format("markdown", line_numbers=True))
 print(f"Skipped {result.skipped_secrets} secret file(s)")
 ```
 
+## MCP server
+
+`ctxpack-mcp` exposes the existing packer as an MCP `pack_directory` tool
+over stdio. It uses only the standard library, so no additional dependency
+is needed; install `ctxpack-safe` in the environment used by your MCP client.
+The tool accepts a required `root` directory and optional `include`, `exclude`,
+`max_tokens`, and `task` arguments. Secret-safe exclusions remain enabled and
+cannot be disabled through the tool.
+
+For Claude Desktop, add this to its `claude_desktop_config.json`, replacing
+the path with the directory where `ctxpack-safe` is installed:
+
+```json
+{
+  "mcpServers": {
+    "ctxpack": {
+      "command": "/path/to/ctxpack-mcp"
+    }
+  }
+}
+```
+
+For Cursor, add the following server entry to `.cursor/mcp.json` in your
+workspace (or Cursor's global MCP configuration):
+
+```json
+{
+  "mcpServers": {
+    "ctxpack": {
+      "command": "ctxpack-mcp"
+    }
+  }
+}
+```
+
+The command can also be started directly with `python -m ctxpack.mcp`.
+Because the tool reads files accessible to the process, only connect it to
+trusted clients and review the packed output before sharing it.
+
 ## Development
 
 Run the test suite:
