@@ -7,6 +7,8 @@
 
 Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**, or **JSON** context for LLMs — with secret-safe defaults and no runtime dependencies on Python 3.11+.
 
+🌐 [ctxpack.app](https://ctxpack.app) · [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/syedaamish11/ctxpack)
+
 ## Why ctxpack?
 
 - **Secret-safe by default**: `.env` files, private keys, credential files and `secrets/` directories are excluded even if they are not in your `.gitignore`, so you don't paste credentials into an LLM by accident. `--include-secrets` opts back in, explicitly.
