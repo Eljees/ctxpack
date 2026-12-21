@@ -12,7 +12,7 @@ from typing import Sequence
 from ctxpack import __version__
 from ctxpack.config import ConfigError, load_config
 from ctxpack.gitfiles import GitError, changed_files
-from ctxpack.packer import PackOptions, pack_directory
+from ctxpack.packer import PackOptions, TaskError, pack_directory
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +102,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Only pack files changed in git (staged, unstaged, and "
         "untracked). Ignore rules and secret exclusions still apply. "
         "CLI-only: cannot be set in ctxpack.toml.",
+    )
+    parser.add_argument(
+        "--task",
+        default=None,
+        metavar="TEXT",
+        help="Rank files by relevance to this task description before "
+        "applying --max-tokens, most relevant first (e.g. --task "
+        '"fix the login bug"). CLI-only: cannot be set in ctxpack.toml.',
     )
     parser.add_argument(
         "--include-secrets",
@@ -214,6 +222,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_tokens=pick(args.max_tokens, "max_tokens", None),
         line_numbers=pick(args.line_numbers, "line_numbers", False),
         only_files=only_files,
+        task=args.task,
     )
 
     if args.include_secrets:
@@ -225,7 +234,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         result = pack_directory(args.path, options=options)
-    except NotADirectoryError as exc:
+    except (NotADirectoryError, TaskError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
@@ -255,6 +264,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{result.skipped_secrets} secret)",
             file=sys.stderr,
         )
+        if result.skipped_budget_files:
+            print("ctxpack: skipped over budget:", file=sys.stderr)
+            for path in result.skipped_budget_files:
+                print(f"  {path}", file=sys.stderr)
 
     if args.top > 0 and result.files:
         top_files = sorted(result.files, key=lambda f: f.estimated_tokens, reverse=True)[: args.top]

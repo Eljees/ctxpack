@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ctxpack import PackOptions, load_config, pack_directory
+from ctxpack import PackOptions, TaskError, load_config, pack_directory
 from ctxpack.cli import main
 
 
@@ -612,6 +612,201 @@ class CtxpackTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("'changed' cannot be set in the config", stderr_text)
             self.assertIn("app.py", out_file.read_text(encoding="utf-8"))
+
+    # --- --task relevance ranking (issue #5) ---
+
+    def test_task_relevant_file_survives_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "aaa.py").write_text("a" * 40, encoding="utf-8")  # ~10 tokens
+            (root / "login.py").write_text(
+                "login " + "x" * 34, encoding="utf-8"
+            )  # ~10 tokens
+
+            # Alphabetically aaa.py would eat the whole budget and
+            # login.py would be dropped; ranked, login.py wins.
+            result = pack_directory(
+                root, PackOptions(task="fix the login bug", max_tokens=10)
+            )
+            self.assertEqual([f.path for f in result.files], ["login.py"])
+            self.assertEqual(result.skipped_budget, 1)
+            self.assertEqual(result.skipped_budget_files, ["aaa.py"])
+
+    def test_task_path_beats_content_and_splits_camel_case(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.py").write_text("login " * 5, encoding="utf-8")
+            (root / "LoginForm.tsx").write_text("x = 1\n", encoding="utf-8")
+            (root / "auth").mkdir()
+            (root / "auth" / "helpers.py").write_text("y = 2\n", encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(task="login auth"))
+            # Filename stem (LoginForm -> login + form) first, then the
+            # auth/ directory match, then content-only matches.
+            self.assertEqual(
+                [f.path for f in result.files],
+                ["LoginForm.tsx", "auth/helpers.py", "notes.py"],
+            )
+
+    def test_task_content_occurrences_are_capped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "huge.py").write_text("login " * 100, encoding="utf-8")
+            (root / "small.py").write_text("login " * 5, encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(task="login"))
+            # Both hit the per-keyword content cap, so the tie breaks on
+            # smaller size instead of huge.py dominating by volume.
+            self.assertEqual(
+                [f.path for f in result.files], ["small.py", "huge.py"]
+            )
+
+    def test_task_deterministic_ties(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "b.py").write_text("x" * 40, encoding="utf-8")
+            (root / "a.py").write_text("x" * 40, encoding="utf-8")
+            (root / "c.py").write_text("x" * 8, encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(task="login"))
+            # No matches: smaller tokens first, then path alphabetical.
+            self.assertEqual(
+                [f.path for f in result.files], ["c.py", "a.py", "b.py"]
+            )
+
+    def test_task_budget_skips_and_continues_to_smaller(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "login_a.py").write_text("x" * 40, encoding="utf-8")
+            (root / "login_b.py").write_text("x" * 400, encoding="utf-8")
+            (root / "zzz.py").write_text("x" * 40, encoding="utf-8")
+
+            result = pack_directory(
+                root, PackOptions(task="login", max_tokens=20)
+            )
+            self.assertEqual(
+                [f.path for f in result.files], ["login_a.py", "zzz.py"]
+            )
+            self.assertEqual(result.skipped_budget_files, ["login_b.py"])
+
+    def test_task_stopword_only_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+            with self.assertRaises(TaskError):
+                pack_directory(root, PackOptions(task="fix the bug"))
+
+            code, stderr_text = self._run_cli(
+                root, root / "out.md", "--task", "fix the bug"
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("no usable keywords", stderr_text)
+
+    def test_no_task_output_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "zzz_login.py").write_text("login\n", encoding="utf-8")
+            (root / "aaa.py").write_text("a" * 40, encoding="utf-8")
+
+            plain = pack_directory(root, PackOptions(max_tokens=10))
+            explicit_none = pack_directory(
+                root, PackOptions(max_tokens=10, task=None)
+            )
+            self.assertEqual([f.path for f in plain.files], ["aaa.py"])
+            self.assertEqual(plain.skipped_budget_files, ["zzz_login.py"])
+            self.assertEqual(
+                plain.format("markdown"), explicit_none.format("markdown")
+            )
+
+    def test_task_secret_file_stays_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("LOGIN_SECRET=hidden\n", encoding="utf-8")
+            (root / "login.py").write_text("login\n", encoding="utf-8")
+
+            result = pack_directory(root, PackOptions(task="login secret"))
+            self.assertEqual([f.path for f in result.files], ["login.py"])
+            self.assertEqual(result.skipped_secrets, 1)
+            self.assertNotIn(".env", result.skipped_budget_files)
+
+    def test_task_stats_and_json_name_skipped_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "aaa.py").write_text("a" * 40, encoding="utf-8")
+            (root / "login.py").write_text("login " + "x" * 34, encoding="utf-8")
+            out_file = base / "out.json"
+
+            code, stderr_text = self._run_cli(
+                root,
+                out_file,
+                "-f",
+                "json",
+                "--task",
+                "fix the login bug",
+                "--max-tokens",
+                "10",
+                "--stats",
+            )
+
+            self.assertEqual(code, 0)
+            self.assertIn("skipped over budget", stderr_text)
+            self.assertIn("aaa.py", stderr_text)
+            parsed = json.loads(out_file.read_text(encoding="utf-8"))
+            self.assertEqual(
+                parsed["summary"]["skipped_budget_files"], ["aaa.py"]
+            )
+            self.assertEqual(
+                [f["path"] for f in parsed["files"]], ["login.py"]
+            )
+
+    def test_config_task_key_is_ignored_with_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "proj"
+            root.mkdir()
+            (root / "ctxpack.toml").write_text(
+                'task = "login"\n', encoding="utf-8"
+            )
+            (root / "aaa.py").write_text("a" * 40, encoding="utf-8")
+            (root / "login.py").write_text("login\n", encoding="utf-8")
+            out_file = base / "out.md"
+
+            code, stderr_text = self._run_cli(
+                root, out_file, "--max-tokens", "10"
+            )
+
+            self.assertEqual(code, 0)
+            self.assertIn("'task' cannot be set in the config", stderr_text)
+            # Config task ignored: walk order, aaa.py eats the budget.
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("aaa.py", content)
+            self.assertNotIn("### `login.py`", content)
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_changed_and_task_compose(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            self._make_repo(root)
+            (root / "aaa.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "login.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "clean_login.py").write_text("x = 1\n", encoding="utf-8")
+            self._commit_all(root)
+
+            (root / "aaa.py").write_text("x = 2\n", encoding="utf-8")
+            (root / "login.py").write_text("x = 2\n", encoding="utf-8")
+
+            code, paths, _ = self._changed_paths(
+                base, root, "--task", "fix the login bug"
+            )
+
+            self.assertEqual(code, 0)
+            # Only changed files, ranked: login.py before aaa.py, and
+            # the clean login file stays out.
+            self.assertEqual(paths, ["login.py", "aaa.py"])
 
 
 if __name__ == "__main__":

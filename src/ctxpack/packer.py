@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Literal, Sequence
@@ -56,6 +57,10 @@ class PackOptions:
     # When set, only these root-relative paths are candidates for packing
     # (used by --changed). Every other filter still applies on top.
     only_files: frozenset[Path] | None = None
+    # When set, candidates are ranked by relevance to this task description
+    # before the token budget is applied (see --task). Per-run only: the
+    # CLI deliberately does not read it from ctxpack.toml.
+    task: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,9 @@ class PackResult:
     skipped_too_large: int = 0
     skipped_budget: int = 0
     skipped_secrets: int = 0
+    # Paths dropped by the token budget, in the order they were considered
+    # (ranked order when a task is set, walk order otherwise).
+    skipped_budget_files: List[str] = field(default_factory=list)
 
     @property
     def total_tokens(self) -> int:
@@ -184,6 +192,7 @@ class PackResult:
                 "skipped_binary": self.skipped_binary,
                 "skipped_too_large": self.skipped_too_large,
                 "skipped_budget": self.skipped_budget,
+                "skipped_budget_files": list(self.skipped_budget_files),
                 "skipped_secrets": self.skipped_secrets,
             },
             "tree": self.render_tree(),
@@ -235,9 +244,129 @@ def _choose_fence(text: str) -> str:
     return fence
 
 
+class TaskError(ValueError):
+    """Raised when a task description has no usable keywords."""
+
+
+# Words that describe the act of changing code rather than the code itself,
+# plus common English filler. Dropping them keeps "fix the login bug"
+# ranking on "login" alone.
+_TASK_STOPWORDS = frozenset(
+    """
+    the and for with when why how what where which who whom this that these
+    those from into onto upon about after before between through during
+    fix fixes fixed fixing bug bugs error errors issue issues problem
+    problems add adds added adding remove removes removed removing delete
+    change changes changed changing update updates updated updating make
+    makes made implement implements implemented create creates created
+    refactor refactors improve improves improved support supports feature
+    features code file files function functions class classes method
+    methods work works working broken break breaks broke fail fails
+    failing failure failures crash crashes please help need needs want
+    should would could does done get gets got use uses using used new
+    """.split()
+)
+
+# Scoring weights. A filename-stem match beats a directory match, which
+# beats any amount of content matching: content occurrences are capped
+# per keyword so one huge file cannot dominate the ranking.
+_STEM_TOKEN_SCORE = 100
+_STEM_SUBSTRING_SCORE = 60
+_DIR_TOKEN_SCORE = 40
+_DIR_SUBSTRING_SCORE = 20
+_CONTENT_OCCURRENCE_SCORE = 5
+_CONTENT_OCCURRENCE_CAP = 5
+
+
+def task_keywords(task: str) -> List[str]:
+    """Extract ranking keywords from a task description.
+
+    Lowercases, splits on non-alphanumerics, and drops stopwords and
+    1-2 character tokens. Raises :class:`TaskError` when nothing usable
+    remains, so a stopword-only task is an error rather than a silent
+    no-op pack.
+    """
+    keywords: List[str] = []
+    for token in re.findall(r"[a-z0-9]+", task.lower()):
+        if len(token) < 3 or token in _TASK_STOPWORDS:
+            continue
+        if token not in keywords:
+            keywords.append(token)
+    if not keywords:
+        raise TaskError(
+            f"task {task!r} has no usable keywords after removing "
+            "stopwords; describe the relevant code, e.g. "
+            '--task "fix the login bug"'
+        )
+    return keywords
+
+
+def _split_path_part(part: str) -> List[str]:
+    """Split one path component into lowercase word tokens.
+
+    Handles snake_case, kebab-case, dotted names, and camelCase /
+    PascalCase / acronym boundaries, so ``login`` matches both
+    ``login_form.py`` and ``LoginForm.tsx``.
+    """
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", part)
+    spaced = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", spaced)
+    return re.findall(r"[a-z0-9]+", spaced.lower())
+
+
+def _score_file(item: PackedFile, keywords: Sequence[str]) -> int:
+    """Score one candidate file against the task keywords."""
+    parts = item.path.split("/")
+    stem = Path(parts[-1]).stem
+    stem_tokens = _split_path_part(stem)
+    stem_flat = "".join(stem_tokens)
+    dir_tokens: List[str] = []
+    for part in parts[:-1]:
+        dir_tokens.extend(_split_path_part(part))
+    dir_flat = "".join(dir_tokens)
+    content_lower = item.content.lower()
+
+    score = 0
+    for keyword in keywords:
+        if keyword in stem_tokens:
+            score += _STEM_TOKEN_SCORE
+        elif keyword in stem_flat:
+            score += _STEM_SUBSTRING_SCORE
+        if keyword in dir_tokens:
+            score += _DIR_TOKEN_SCORE
+        elif keyword in dir_flat:
+            score += _DIR_SUBSTRING_SCORE
+        occurrences = content_lower.count(keyword)
+        score += _CONTENT_OCCURRENCE_SCORE * min(
+            occurrences, _CONTENT_OCCURRENCE_CAP
+        )
+    return score
+
+
+def _rank_candidates(
+    candidates: List[PackedFile], keywords: Sequence[str]
+) -> List[PackedFile]:
+    """Sort candidates most-relevant first, deterministically.
+
+    Ties break on smaller estimated tokens, then path alphabetical, so
+    every clone ranks identically. No git activity or mtime signals:
+    ranking must be reproducible.
+    """
+    return sorted(
+        candidates,
+        key=lambda item: (
+            -_score_file(item, keywords),
+            item.estimated_tokens,
+            item.path,
+        ),
+    )
+
+
 def pack_directory(root: str | Path, options: PackOptions | None = None) -> PackResult:
     """Walk root and pack eligible text files according to options."""
     opts = options or PackOptions()
+    # Validate the task before walking so a stopword-only task errors
+    # immediately instead of after a full traversal.
+    keywords = task_keywords(opts.task) if opts.task is not None else None
     root_path = Path(root).resolve()
     if not root_path.is_dir():
         raise NotADirectoryError(f"Not a directory: {root_path}")
@@ -249,7 +378,11 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
         extra_excludes=opts.exclude,
     )
     result = PackResult(root=root_path)
-    used_tokens = 0
+    # Phase 1: collect every eligible candidate. All existing filters
+    # (gitignore, secrets, include/exclude, size, binary, only_files)
+    # apply here exactly as before, so secret files are never read or
+    # scored. Phase 2 below applies ranking (if any) and the budget.
+    candidates: List[PackedFile] = []
     only_posix = (
         None
         if opts.only_files is None
@@ -301,20 +434,34 @@ def pack_directory(root: str | Path, options: PackOptions | None = None) -> Pack
                 continue
 
             text = raw.decode("utf-8", errors="replace")
-            tokens = estimate_tokens(text)
-            if opts.max_tokens is not None and (used_tokens + tokens) > opts.max_tokens:
-                result.skipped_budget += 1
-                continue
-
-            used_tokens += tokens
-            result.files.append(
+            candidates.append(
                 PackedFile(
                     path=rel_posix,
                     content=text,
                     size_bytes=size_bytes,
-                    estimated_tokens=tokens,
+                    estimated_tokens=estimate_tokens(text),
                     language=_detect_language(full_path),
                 )
             )
+
+    # Phase 2: with a task, consider candidates most-relevant first so a
+    # tight budget keeps the files the task is about; without one, walk
+    # order is preserved and output is unchanged. The budget is greedy:
+    # a file that does not fit is skipped and smaller later files can
+    # still be packed.
+    if keywords is not None:
+        candidates = _rank_candidates(candidates, keywords)
+
+    used_tokens = 0
+    for item in candidates:
+        if (
+            opts.max_tokens is not None
+            and (used_tokens + item.estimated_tokens) > opts.max_tokens
+        ):
+            result.skipped_budget += 1
+            result.skipped_budget_files.append(item.path)
+            continue
+        used_tokens += item.estimated_tokens
+        result.files.append(item)
 
     return result

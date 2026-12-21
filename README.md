@@ -14,6 +14,7 @@ Pack any codebase or directory into clean, token-budgeted **Markdown**, **XML**,
 - **Library + CLI**: Use `ctxpack` from the terminal, or import `pack_directory` in your own Python tools and agents.
 - **Token budgeting**: Cap output with `--max-tokens`, and use `--stats` / `--top N` to see exactly which files are eating your budget.
 - **Changed-files mode**: `ctxpack . --changed` packs only files changed in git (staged, unstaged, and untracked) — handy for asking an LLM to review your work in progress.
+- **Task ranking**: `ctxpack . --task "fix the login bug" --max-tokens 20000` ranks files by relevance to your task before applying the budget, so a tight budget keeps the files that matter instead of whatever comes first alphabetically.
 - **Ignore-aware**: Respects `.gitignore` (including nested ones, each scoped to its directory like git) and `.ctxpackignore` (including `!` negation), skips build/cache directories, binary files, oversized files, and optionally lockfiles (`--skip-lockfiles`).
 
 ## Example
@@ -118,6 +119,25 @@ packing everything, and with no changes it produces an empty pack. It is
 deliberately CLI-only — `changed` cannot be set in `ctxpack.toml`, so a
 committed config can't silently narrow everyone's packs.
 
+Rank files by relevance to a task, so the token budget is spent on the
+files the task is about:
+
+```bash
+ctxpack . --task "fix the login bug" --max-tokens 20000 -o context.md
+```
+
+Keywords are extracted from the task (stopwords like "fix" and "bug" are
+dropped) and matched against file paths first — filename beats
+directory, with `snake_case`, `kebab-case`, and `camelCase` all split —
+then against file contents, with occurrences capped per keyword so one
+huge file can't dominate. Output is most-relevant first, ties break
+deterministically (smaller file, then path), and `--stats` names the
+files skipped over budget (also `skipped_budget_files` in the JSON
+summary). Secret files are never read or scored. `--task` composes with
+`--changed` and everything else, and is CLI-only like `--changed`: a
+task is a per-run choice, so `task` cannot be set in `ctxpack.toml`. A
+task with no usable keywords (e.g. `--task "fix the bug"`) is an error.
+
 
 ## Enforce a token budget in CI
 
@@ -198,12 +218,13 @@ built-in default**, and boolean flags can force a config `true` back off
 `--no-config` to ignore the file entirely.
 
 Unknown keys warn on stderr instead of failing; a value of the wrong type
-is an error naming the key. Two keys are deliberately unsupported:
-`include-secrets` and `changed` cannot be set in the config file, so a
-committed config can never silently switch off the secret-safe default
-or narrow every pack to changed files for everyone who clones the repo.
-Both stay explicit per-run choices via `--include-secrets` and
-`--changed`.
+is an error naming the key. Three keys are deliberately unsupported:
+`include-secrets`, `changed`, and `task` cannot be set in the config
+file, so a committed config can never silently switch off the
+secret-safe default or narrow every pack to changed files for everyone
+who clones the repo, and a task description stays a per-run choice. All
+three stay explicit per-run choices via `--include-secrets`,
+`--changed`, and `--task`.
 
 ## Safety
 
