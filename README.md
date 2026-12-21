@@ -167,7 +167,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install ctxpack
-        run: python -m pip install git+https://github.com/syedaamish11/ctxpack.git
+        run: python -m pip install ctxpack-safe
       - name: Check context budget
         shell: bash
         run: |
