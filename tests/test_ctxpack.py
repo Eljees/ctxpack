@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
 from ctxpack import PackOptions, TaskError, load_config, pack_directory
@@ -81,6 +81,22 @@ class CtxpackTests(unittest.TestCase):
             )
             self.assertEqual([f.path for f in result.files], ["a.py"])
             self.assertEqual(result.skipped_budget, 1)
+
+    def test_windows_changed_path_and_crlf_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src" / "main.py").write_bytes(b"x = 1\r\ny = 2\r\n")
+            (root / "src" / "other.py").write_bytes(b"z = 3\r\n")
+
+            # Exercise Windows separators even on POSIX CI runners.
+            changed = PureWindowsPath(r"src\main.py")
+            result = pack_directory(root, PackOptions(only_files=frozenset({changed})))
+
+            self.assertEqual([f.path for f in result.files], ["src/main.py"])
+            self.assertEqual(result.files[0].content, "x = 1\r\ny = 2\r\n")
+            numbered = result.format("markdown", line_numbers=True)
+            self.assertIn("1 | x = 1\n2 | y = 2\n", numbered)
 
     def test_formats_markdown_xml_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
