@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `--task` relevance ranking: `ctxpack . --task "fix the login bug"
+  --max-tokens 20000` ranks eligible files by relevance to the task
+  (filename-stem matches beat directory matches, which beat capped
+  content occurrences; `snake_case`/`kebab-case`/`camelCase` path parts
+  are split) before applying the token budget greedily, so a tight
+  budget keeps the relevant files instead of whatever comes first
+  alphabetically. Output is most-relevant first with deterministic
+  tie-breaks (smaller file, then path), `--stats` names files skipped
+  over budget (new `skipped_budget_files` in the result and JSON
+  summary), and secret files are never read or scored. CLI-only like
+  `--changed`: `task` in `ctxpack.toml` is ignored with a warning, and
+  a stopword-only task is an error (exit 2). Library:
+  `PackOptions(task="...")`.
 - PyPI distribution as `ctxpack-safe` (the command and import stay
   `ctxpack`), published from GitHub Actions via PyPI trusted publishing
   (OIDC, no stored API token).
