@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Added
 - Standalone stdio MCP server (`ctxpack-mcp`) exposing `pack_directory`
   with include, exclude, max-token, and task options. It uses the existing
