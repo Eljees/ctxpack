@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Standalone stdio MCP server (`ctxpack-mcp`) exposing `pack_directory`
+  with include, exclude, max-token, and task options. It uses the existing
+  packer and retains secret-safe defaults without adding runtime dependencies.
 - `--task` relevance ranking: `ctxpack . --task "fix the login bug"
   --max-tokens 20000` ranks eligible files by relevance to the task
   (filename-stem matches beat directory matches, which beat capped
