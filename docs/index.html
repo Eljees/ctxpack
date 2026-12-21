@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ctxpack — secret-safe codebase context for LLMs</title>
+<meta name="description" content="Pack any codebase into clean, token-budgeted Markdown, XML, or JSON context for LLMs. Secret-safe by default.">
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#58a6ff;--green:#3fb950}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+main{max-width:820px;margin:0 auto;padding:56px 20px 72px}
+h1{font-size:2.6rem;margin:0 0 8px;letter-spacing:-.02em}h1 span{color:var(--accent)}
+.tag{font-size:1.2rem;color:var(--muted);margin:0 0 28px}
+.install{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;font-family:ui-monospace,Consolas,monospace;font-size:1.05rem;overflow-x:auto}
+.install b{color:var(--green);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:28px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h3{margin:0 0 6px;font-size:1rem}.card p{margin:0;color:var(--muted);font-size:.95rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;overflow-x:auto;font-size:.92rem}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:28px;font-weight:600}
+footer{margin-top:48px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>ctx<span>pack</span></h1>
+<p class="tag">Pack any codebase into clean, token-budgeted Markdown, XML, or JSON context for LLMs — secret-safe by default.</p>
+<div class="install">$ <b>pip install ctxpack-safe</b></div>
+
+<div class="grid">
+  <div class="card"><h3>🔒 Secret-safe by default</h3><p><code>.env</code> files, private keys, credential files and <code>secrets/</code> directories are excluded even if they aren't gitignored.</p></div>
+  <div class="card"><h3>🎯 Token budgeting</h3><p>Cap output with <code>--max-tokens</code>, rank by relevance with <code>--task</code>, and see what eats your budget with <code>--stats</code>.</p></div>
+  <div class="card"><h3>🧩 Library + CLI</h3><p>Run it in the terminal, or import <code>pack_directory</code> in your own Python tools and agents. No runtime dependencies on Python 3.11+.</p></div>
+  <div class="card"><h3>🌿 Changed-files mode</h3><p><code>ctxpack . --changed</code> packs only staged, unstaged, and untracked git changes — perfect for LLM code review.</p></div>
+</div>
+
+<pre>$ ctxpack . --task "fix the login bug" --max-tokens 20000 -o context.md
+$ ctxpack . --changed --stats
+$ ctxpack . --format json --top 5</pre>
+
+<div class="links">
+  <a href="https://github.com/syedaamish11/ctxpack">GitHub →</a>
+  <a href="https://pypi.org/project/ctxpack-safe/">PyPI →</a>
+  <a href="https://github.com/syedaamish11/ctxpack#readme">Documentation →</a>
+  <a href="https://github.com/syedaamish11/ctxpack/issues">Issues →</a>
+</div>
+
+<footer>MIT licensed · Built by <a href="https://github.com/syedaamish11">Aamish Ahmed</a> · <a href="https://aamishlabs.me">Aamish Labs</a></footer>
+</main>
+</body>
+</html>
