@@ -309,6 +309,23 @@ workspace (or Cursor's global MCP configuration):
 }
 ```
 
+For [Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_portable-configuration),
+add the `ctxpack` server to `.mcp.json` at the workspace root. Make sure
+`ctxpack-mcp` is on `PATH` where Copilot runs.
+
+```json
+{
+  "mcpServers": {
+    "ctxpack": {
+      "type": "stdio",
+      "command": "ctxpack-mcp",
+      "args": [],
+      "tools": ["pack_directory"]
+    }
+  }
+}
+```
+
 The command can also be started directly with `python -m ctxpack.mcp`.
 Because the tool reads files accessible to the process, only connect it to
 trusted clients and review the packed output before sharing it.
