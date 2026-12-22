@@ -118,6 +118,8 @@ ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
 
+XML readers recover the original root and file names, including embedded quotes and ampersands.
+
 Pack only the files you've changed in git — staged, unstaged, and
 untracked — for example to get an LLM review of your work in progress:
 

@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- XML exports now preserve quotes in project and file names.
+
 ### Added
 - README example for packing one package of a monorepo with `--exclude`.
 
