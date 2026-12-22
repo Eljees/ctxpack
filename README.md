@@ -92,6 +92,19 @@ Pack only Python files into `context.md` with line numbers and a 30,000-token bu
 ctxpack . -i "*.py" --line-numbers --max-tokens 30000 -o context.md
 ```
 
+To pack one package from a monorepo, exclude its sibling using a glob
+relative to the directory you pack. Try this in an empty directory:
+
+```bash
+mkdir -p packages/api/src packages/web/src
+printf '%s\n' 'PORT = 8080' > packages/api/src/settings.py
+printf '%s\n' 'export const port = 3000;' > packages/web/src/settings.js
+ctxpack . --exclude 'packages/web/**'
+```
+
+The pack contains only `packages/api/src/settings.py`. Quote the glob
+so your shell passes it to ctxpack instead of expanding it.
+
 Copy the packed output directly to your clipboard and inspect the top 5 largest files by tokens:
 
 ```bash
