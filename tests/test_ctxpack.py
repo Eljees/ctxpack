@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
 from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -130,6 +131,25 @@ class CtxpackTests(unittest.TestCase):
             parsed = json.loads(result.format("json"))
             self.assertEqual(parsed["summary"]["files"], 1)
             self.assertEqual(parsed["files"][0]["path"], "src/main.py")
+
+    def test_empty_directory_has_a_valid_pack_in_every_format(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pack_directory(Path(tmp))
+            self.assertEqual(result.files, [])
+
+            markdown = result.format("markdown")
+            self.assertIn("- Files: 0", markdown)
+            self.assertIn("(empty)", markdown)
+            self.assertNotIn("### `", markdown)
+
+            xml = ElementTree.fromstring(result.format("xml"))
+            self.assertEqual(xml.attrib["files"], "0")
+            self.assertEqual(xml.findall("./files/file"), [])
+            self.assertIsNotNone(xml.find("files"))
+
+            parsed = json.loads(result.format("json"))
+            self.assertEqual(parsed["summary"]["files"], 0)
+            self.assertEqual(parsed["files"], [])
 
     def test_cli_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

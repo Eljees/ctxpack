@@ -119,6 +119,37 @@ ctxpack . --format xml -o context.xml
 ```
 
 XML readers recover the original root and file names, including embedded quotes and ampersands.
+Use Markdown to read the pack yourself. Choose XML when a script needs
+to select files by path or language without parsing Markdown fences.
+Try this in an empty directory:
+
+```bash
+mkdir demo
+printf '%s' 'Tea & cake' > demo/menu.md
+printf '%s' 'price = 5' > demo/price.py
+ctxpack demo --format xml
+```
+
+Each `<file>` has its own token estimate. The ampersand in `menu.md`
+appears as `&amp;` in the output:
+
+```xml
+<context root="demo" files="2" estimated_tokens="6">
+  <tree>
+demo/
+|-- menu.md
+`-- price.py
+  </tree>
+  <files>
+    <file path="menu.md" language="markdown" estimated_tokens="3">
+Tea &amp; cake
+    </file>
+    <file path="price.py" language="python" estimated_tokens="3">
+price = 5
+    </file>
+  </files>
+</context>
+```
 
 Pack only the files you've changed in git — staged, unstaged, and
 untracked — for example to get an LLM review of your work in progress:
@@ -306,6 +337,23 @@ workspace (or Cursor's global MCP configuration):
   "mcpServers": {
     "ctxpack": {
       "command": "ctxpack-mcp"
+    }
+  }
+}
+```
+
+For [Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_portable-configuration),
+add the `ctxpack` server to `.mcp.json` at the workspace root. Make sure
+`ctxpack-mcp` is on `PATH` where Copilot runs.
+
+```json
+{
+  "mcpServers": {
+    "ctxpack": {
+      "type": "stdio",
+      "command": "ctxpack-mcp",
+      "args": [],
+      "tools": ["pack_directory"]
     }
   }
 }
