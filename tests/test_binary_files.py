@@ -22,7 +22,7 @@ class BinaryFileTests(unittest.TestCase):
 
             result = pack_directory(root)
             self.assertEqual([f.path for f in result.files], ["keep.txt"])
-            self.assertEqual(result.summary.skipped_binary, 1)
+            self.assertEqual(result.skipped_binary, 1)
 
             for fmt in ("markdown", "xml", "json"):
                 with self.subTest(format=fmt):
