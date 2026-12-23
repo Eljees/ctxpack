@@ -118,6 +118,38 @@ ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
 
+Use Markdown to read the pack yourself. Choose XML when a script needs
+to select files by path or language without parsing Markdown fences.
+Try this in an empty directory:
+
+```bash
+mkdir demo
+printf '%s' 'Tea & cake' > demo/menu.md
+printf '%s' 'price = 5' > demo/price.py
+ctxpack demo --format xml
+```
+
+Each `<file>` has its own token estimate. The ampersand in `menu.md`
+appears as `&amp;` in the output:
+
+```xml
+<context root="demo" files="2" estimated_tokens="6">
+  <tree>
+demo/
+|-- menu.md
+`-- price.py
+  </tree>
+  <files>
+    <file path="menu.md" language="markdown" estimated_tokens="3">
+Tea &amp; cake
+    </file>
+    <file path="price.py" language="python" estimated_tokens="3">
+price = 5
+    </file>
+  </files>
+</context>
+```
+
 Pack only the files you've changed in git — staged, unstaged, and
 untracked — for example to get an LLM review of your work in progress:
 

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - README example for packing one package of a monorepo with `--exclude`.
+- README example showing `--format xml` output and when to prefer it over Markdown.
 
 ## [0.4.0] - 2026-12-21
 
