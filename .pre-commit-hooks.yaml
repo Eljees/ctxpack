@@ -1,0 +1,7 @@
+- id: ctxpack-token-budget
+  name: Check ctxpack token budget
+  description: Check the repository's estimated context token count against a limit.
+  entry: ctxpack-check
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -244,6 +244,26 @@ restrict what CI measures, use `.ctxpackignore` or explicit `--include` and
 `--exclude` flags. The temporary JSON contains packed file contents, so the
 workflow reports only the estimated total and does not upload the file.
 
+## Check a token budget with pre-commit
+
+Add the hook to `.pre-commit-config.yaml` to check the whole repository on
+each commit:
+
+```yaml
+repos:
+  - repo: https://github.com/syedaamish11/ctxpack
+    rev: main  # Pin to a release tag for reproducible hook versions.
+    hooks:
+      - id: ctxpack-token-budget
+        args: [--max-tokens, "30000"]
+```
+
+Install and run pre-commit as usual. The hook checks the uncapped estimated
+token count and fails if it exceeds `--max-tokens`; it does not use a
+`max-tokens` value from `ctxpack.toml`. It checks the full working tree, honors
+ignore rules and secret-safe exclusions, and does not print packed file
+contents.
+
 ## Configuration
 
 Commit a `ctxpack.toml` in the root of the directory you pack to set
