@@ -42,3 +42,4 @@ class BinaryFileTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+# Binary payloads must never leak into any packed format.
