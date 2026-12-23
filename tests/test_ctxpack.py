@@ -8,11 +8,14 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
+from xml.etree import ElementTree
+from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from ctxpack import PackOptions, TaskError, load_config, pack_directory
 from ctxpack.cli import main
+from ctxpack.packer import PackedFile, PackResult
 
 
 class CtxpackTests(unittest.TestCase):
@@ -82,6 +85,32 @@ class CtxpackTests(unittest.TestCase):
             self.assertEqual([f.path for f in result.files], ["a.py"])
             self.assertEqual(result.skipped_budget, 1)
 
+    def test_windows_changed_path_and_crlf_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src" / "main.py").write_bytes(b"x = 1\r\ny = 2\r\n")
+            (root / "src" / "other.py").write_bytes(b"z = 3\r\n")
+
+            # Exercise Windows separators even on POSIX CI runners.
+            changed = PureWindowsPath(r"src\main.py")
+            result = pack_directory(root, PackOptions(only_files=frozenset({changed})))
+
+            self.assertEqual([f.path for f in result.files], ["src/main.py"])
+            self.assertEqual(result.files[0].content, "x = 1\r\ny = 2\r\n")
+            numbered = result.format("markdown", line_numbers=True)
+            self.assertIn("1 | x = 1\n2 | y = 2\n", numbered)
+
+    def test_xml_round_trips_quoted_paths(self) -> None:
+        root = Path('a "quoted" project')
+        path = 'src/it\'s "a&b".py'
+        item = PackedFile(path, "x", size_bytes=1, estimated_tokens=1, language="python")
+        result = PackResult(root, files=[item])
+
+        document = ElementTree.fromstring(result.format("xml", line_numbers=False))
+        self.assertEqual(document.get("root"), root.name)
+        self.assertEqual(document.find("./files/file").get("path"), path)
+
     def test_formats_markdown_xml_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -102,6 +131,25 @@ class CtxpackTests(unittest.TestCase):
             parsed = json.loads(result.format("json"))
             self.assertEqual(parsed["summary"]["files"], 1)
             self.assertEqual(parsed["files"][0]["path"], "src/main.py")
+
+    def test_empty_directory_has_a_valid_pack_in_every_format(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pack_directory(Path(tmp))
+            self.assertEqual(result.files, [])
+
+            markdown = result.format("markdown")
+            self.assertIn("- Files: 0", markdown)
+            self.assertIn("(empty)", markdown)
+            self.assertNotIn("### `", markdown)
+
+            xml = ElementTree.fromstring(result.format("xml"))
+            self.assertEqual(xml.attrib["files"], "0")
+            self.assertEqual(xml.findall("./files/file"), [])
+            self.assertIsNotNone(xml.find("files"))
+
+            parsed = json.loads(result.format("json"))
+            self.assertEqual(parsed["summary"]["files"], 0)
+            self.assertEqual(parsed["files"], [])
 
     def test_cli_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

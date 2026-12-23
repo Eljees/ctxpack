@@ -92,6 +92,19 @@ Pack only Python files into `context.md` with line numbers and a 30,000-token bu
 ctxpack . -i "*.py" --line-numbers --max-tokens 30000 -o context.md
 ```
 
+To pack one package from a monorepo, exclude its sibling using a glob
+relative to the directory you pack. Try this in an empty directory:
+
+```bash
+mkdir -p packages/api/src packages/web/src
+printf '%s\n' 'PORT = 8080' > packages/api/src/settings.py
+printf '%s\n' 'export const port = 3000;' > packages/web/src/settings.js
+ctxpack . --exclude 'packages/web/**'
+```
+
+The pack contains only `packages/api/src/settings.py`. Quote the glob
+so your shell passes it to ctxpack instead of expanding it.
+
 Copy the packed output directly to your clipboard and inspect the top 5 largest files by tokens:
 
 ```bash
@@ -103,6 +116,39 @@ Export structured JSON or XML:
 ```bash
 ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
+```
+
+XML readers recover the original root and file names, including embedded quotes and ampersands.
+Use Markdown to read the pack yourself. Choose XML when a script needs
+to select files by path or language without parsing Markdown fences.
+Try this in an empty directory:
+
+```bash
+mkdir demo
+printf '%s' 'Tea & cake' > demo/menu.md
+printf '%s' 'price = 5' > demo/price.py
+ctxpack demo --format xml
+```
+
+Each `<file>` has its own token estimate. The ampersand in `menu.md`
+appears as `&amp;` in the output:
+
+```xml
+<context root="demo" files="2" estimated_tokens="6">
+  <tree>
+demo/
+|-- menu.md
+`-- price.py
+  </tree>
+  <files>
+    <file path="menu.md" language="markdown" estimated_tokens="3">
+Tea &amp; cake
+    </file>
+    <file path="price.py" language="python" estimated_tokens="3">
+price = 5
+    </file>
+  </files>
+</context>
 ```
 
 Pack only the files you've changed in git — staged, unstaged, and
@@ -167,7 +213,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install ctxpack
-        run: python -m pip install git+https://github.com/syedaamish11/ctxpack.git
+        run: python -m pip install ctxpack-safe
       - name: Check context budget
         shell: bash
         run: |
@@ -311,6 +357,23 @@ workspace (or Cursor's global MCP configuration):
   "mcpServers": {
     "ctxpack": {
       "command": "ctxpack-mcp"
+    }
+  }
+}
+```
+
+For [Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_portable-configuration),
+add the `ctxpack` server to `.mcp.json` at the workspace root. Make sure
+`ctxpack-mcp` is on `PATH` where Copilot runs.
+
+```json
+{
+  "mcpServers": {
+    "ctxpack": {
+      "type": "stdio",
+      "command": "ctxpack-mcp",
+      "args": [],
+      "tools": ["pack_directory"]
     }
   }
 }

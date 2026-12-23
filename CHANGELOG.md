@@ -8,6 +8,12 @@ All notable changes to this project will be documented in this file.
 - `ctxpack-token-budget` pre-commit hook to fail when the uncapped estimated
   context token count exceeds a configured limit, retaining ignore and
   secret-safe defaults.
+### Fixed
+- XML exports now preserve quotes in project and file names.
+
+### Added
+- README example for packing one package of a monorepo with `--exclude`.
+- README example showing `--format xml` output and when to prefer it over Markdown.
 
 ## [0.4.0] - 2026-12-21
 

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Literal, Sequence
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 from ctxpack.ignore import IgnoreMatcher, is_secret_path, matches_any_glob
 
@@ -164,7 +164,7 @@ class PackResult:
 
     def _to_xml(self, line_numbers: bool) -> str:
         lines: List[str] = [
-            f'<context root="{escape(self.root.name or str(self.root))}" '
+            f'<context root={quoteattr(self.root.name or str(self.root))} '
             f'files="{len(self.files)}" estimated_tokens="{self.total_tokens}">',
             "  <tree>",
             escape(self.render_tree()),
@@ -174,7 +174,7 @@ class PackResult:
         for item in self.files:
             body = _add_line_numbers(item.content) if line_numbers else item.content
             lines.append(
-                f'    <file path="{escape(item.path)}" language="{escape(item.language)}" '
+                f'    <file path={quoteattr(item.path)} language={quoteattr(item.language)} '
                 f'estimated_tokens="{item.estimated_tokens}">'
             )
             lines.append(escape(body))
