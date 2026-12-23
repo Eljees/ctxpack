@@ -11,9 +11,11 @@ import unittest
 from xml.etree import ElementTree
 from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from ctxpack import PackOptions, TaskError, load_config, pack_directory
 from ctxpack.cli import main
+from ctxpack.packer import PackedFile, PackResult
 
 
 class CtxpackTests(unittest.TestCase):
@@ -98,6 +100,16 @@ class CtxpackTests(unittest.TestCase):
             self.assertEqual(result.files[0].content, "x = 1\r\ny = 2\r\n")
             numbered = result.format("markdown", line_numbers=True)
             self.assertIn("1 | x = 1\n2 | y = 2\n", numbered)
+
+    def test_xml_round_trips_quoted_paths(self) -> None:
+        root = Path('a "quoted" project')
+        path = 'src/it\'s "a&b".py'
+        item = PackedFile(path, "x", size_bytes=1, estimated_tokens=1, language="python")
+        result = PackResult(root, files=[item])
+
+        document = ElementTree.fromstring(result.format("xml", line_numbers=False))
+        self.assertEqual(document.get("root"), root.name)
+        self.assertEqual(document.find("./files/file").get("path"), path)
 
     def test_formats_markdown_xml_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

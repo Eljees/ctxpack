@@ -118,6 +118,7 @@ ctxpack . --format json -o context.json
 ctxpack . --format xml -o context.xml
 ```
 
+XML readers recover the original root and file names, including embedded quotes and ampersands.
 Use Markdown to read the pack yourself. Choose XML when a script needs
 to select files by path or language without parsing Markdown fences.
 Try this in an empty directory:
