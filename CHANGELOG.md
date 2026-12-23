@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- README example showing `--format json` output and when to use it.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

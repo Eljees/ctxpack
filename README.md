@@ -151,6 +151,42 @@ price = 5
 </context>
 ```
 
+Choose JSON when another tool needs structured data, for example to check the
+token estimate or index the packed files. Read the totals from `summary` and
+iterate over `files` for paths, metadata, and contents.
+
+```bash
+mkdir demo-json
+printf '%s\n' 'print("Hello, ctxpack!")' > demo-json/hello.py
+ctxpack demo-json --format json
+```
+
+```json
+{
+  "root": "demo-json",
+  "summary": {
+    "files": 1,
+    "total_bytes": 25,
+    "estimated_tokens": 7,
+    "skipped_binary": 0,
+    "skipped_too_large": 0,
+    "skipped_budget": 0,
+    "skipped_budget_files": [],
+    "skipped_secrets": 0
+  },
+  "tree": "demo-json/\n`-- hello.py",
+  "files": [
+    {
+      "path": "hello.py",
+      "language": "python",
+      "size_bytes": 25,
+      "estimated_tokens": 7,
+      "content": "print(\"Hello, ctxpack!\")\n"
+    }
+  ]
+}
+```
+
 Pack only the files you've changed in git — staged, unstaged, and
 untracked — for example to get an LLM review of your work in progress:
 
