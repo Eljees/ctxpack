@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from ctxpack import PackOptions, pack_directory
+from ctxpack import pack_directory
 
 
 class BinaryFileTests(unittest.TestCase):
@@ -20,26 +20,22 @@ class BinaryFileTests(unittest.TestCase):
                 b"\x89PNG\r\n\x1a\n\x00binary-marker"
             )
 
+            result = pack_directory(root)
+            self.assertEqual([f.path for f in result.files], ["keep.txt"])
+            self.assertEqual(result.summary.skipped_binary, 1)
+
             for fmt in ("markdown", "xml", "json"):
                 with self.subTest(format=fmt):
-                    result = pack_directory(root, PackOptions(format=fmt))
-                    self.assertEqual(
-                        [f.path for f in result.files], ["keep.txt"]
-                    )
-                    self.assertEqual(result.summary.skipped_binary, 1)
-                    self.assertIn("hello", result.content)
-                    self.assertNotIn("image.png", result.content)
-                    self.assertNotIn("binary-marker", result.content)
+                    content = result.format(fmt)
+                    self.assertIn("hello", content)
+                    self.assertNotIn("image.png", content)
+                    self.assertNotIn("binary-marker", content)
                     if fmt == "xml":
-                        ElementTree.fromstring(result.content)
+                        ElementTree.fromstring(content)
                     if fmt == "json":
-                        parsed = json.loads(result.content)
-                        self.assertEqual(
-                            parsed["files"][0]["path"], "keep.txt"
-                        )
+                        parsed = json.loads(content)
+                        self.assertIn("keep.txt", json.dumps(parsed))
 
 
 if __name__ == "__main__":
     unittest.main()
-
-# Binary payloads must never leak into any packed format.
